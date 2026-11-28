@@ -2932,7 +2932,7 @@ def next_read_request(request, response):
     # A read that doesn't wait stops at the newest Record.
     if not response.records and not request.wait:
         return None
-    return dataclasses.replace(request, after_offset=response.next_offset)
+    return dataclasses.replace(request, after_offset=response.last_offset)
 ```
 
 With `items="<field>"`, nexgen also generates `iter_<name>_items` on the client
@@ -2982,7 +2982,7 @@ The Python SDK’s Stream continuation and resume helpers are in
   `bytes` field. It also refuses `python-resume` without `items`, and `items` in
   a package with a model or resource called `PollIterator`.
 - Use `asyncio.timeout` to limit a whole iteration. After an error, start a new
-  iteration at the last page's `next_offset`.
+  iteration at the last page's `last_offset`.
 
 ---
 
