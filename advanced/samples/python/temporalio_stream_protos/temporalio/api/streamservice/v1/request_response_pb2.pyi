@@ -229,16 +229,16 @@ class ReadRecordsRequest(_message.Message):
     DESCRIPTOR: _descriptor.Descriptor
 
     REF_FIELD_NUMBER: _builtins.int
-    FROM_OFFSET_FIELD_NUMBER: _builtins.int
+    AFTER_OFFSET_FIELD_NUMBER: _builtins.int
     MAX_RECORDS_FIELD_NUMBER: _builtins.int
     MAX_BYTES_FIELD_NUMBER: _builtins.int
     WAIT_FIELD_NUMBER: _builtins.int
-    from_offset: _builtins.bytes
+    after_offset: _builtins.bytes
     """The read returns the Records after this offset. Empty means from the beginning. An offset
     past the newest one fails with `OFFSET_TOO_HIGH`. To read only new Records, a caller gets
     `last_offset` from a describe and reads after it.
     (-- api-linter: core::0140::prepositions=disabled
-        aip.dev/not-precedent: "from" marks the start of a range of offsets. --)
+        aip.dev/not-precedent: "after" marks an exclusive read boundary. --)
     """
     max_records: _builtins.int
     """The maximum number of Records in one page. Zero means no limit."""
@@ -262,14 +262,14 @@ class ReadRecordsRequest(_message.Message):
         self,
         *,
         ref: _message_pb2.StreamRef | None = ...,
-        from_offset: _builtins.bytes = ...,
+        after_offset: _builtins.bytes = ...,
         max_records: _builtins.int = ...,
         max_bytes: _builtins.int = ...,
         wait: _duration_pb2.Duration | None = ...,
     ) -> None: ...
     _HasFieldArgType: _TypeAlias = _typing.Literal["ref", b"ref", "wait", b"wait"]  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["from_offset", b"from_offset", "max_bytes", b"max_bytes", "max_records", b"max_records", "ref", b"ref", "wait", b"wait"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["after_offset", b"after_offset", "max_bytes", b"max_bytes", "max_records", b"max_records", "ref", b"ref", "wait", b"wait"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 
@@ -287,8 +287,8 @@ class ReadRecordsResponse(_message.Message):
     LAST_OFFSET_FIELD_NUMBER: _builtins.int
     DONE_FIELD_NUMBER: _builtins.int
     last_offset: _builtins.bytes
-    """The last position that the read covered. The next read passes it as `from_offset`. Every
-    Store can give it, as the offset of the last Record in this page, or as the `from_offset`
+    """The last position that the read covered. The next read passes it as `after_offset`. Every
+    Store can give it, as the offset of the last Record in this page, or as the `after_offset`
     of the request for an empty page. A Store can also give a later offset that skips only
     entries of its own that aren't Records, so the next read doesn't scan them again.
     """

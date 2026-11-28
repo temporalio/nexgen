@@ -134,7 +134,7 @@ declare module "@temporalio/proto" {
     interface ICloseStreamResponse {}
     interface IReadRecordsRequest {
       ref?: temporal.api.stream.v1.IStreamRef | null;
-      fromOffset?: Uint8Array | null;
+      afterOffset?: Uint8Array | null;
       maxRecords?: number | null;
       maxBytes?: Long | null;
       wait?: google.protobuf.IDuration | null;

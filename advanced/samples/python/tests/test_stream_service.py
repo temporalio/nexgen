@@ -225,7 +225,7 @@ async def test_workflow_apis_call_the_stream_service(
     monkeypatch.setattr(temporalio.workflow, "in_workflow", lambda: True)
     stream = await api.create_stream(id=ref.id, body_type=str)
     assert await stream.append("a", "b") == replies["AppendRecords"]
-    read = stream.read(from_offset=_offset(1))
+    read = stream.read(after_offset=_offset(1))
     assert [record.body async for record in read] == ["a", "b"]
     assert read.next_request is None
     await stream.close()
@@ -250,11 +250,11 @@ async def test_workflow_apis_call_the_stream_service(
         # Each page is a new Nexus operation from the Workflow.
         (
             "ReadRecords",
-            model_types.ReadRecordsRequest(ref=ref, from_offset=_offset(1)),
+            model_types.ReadRecordsRequest(ref=ref, after_offset=_offset(1)),
         ),
         (
             "ReadRecords",
-            model_types.ReadRecordsRequest(ref=ref, from_offset=_offset(3)),
+            model_types.ReadRecordsRequest(ref=ref, after_offset=_offset(3)),
         ),
         ("CloseStream", model_types.CloseStreamRequest(ref=ref, producer=producer)),
     ]

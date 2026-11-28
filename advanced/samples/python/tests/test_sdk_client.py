@@ -673,12 +673,12 @@ async def test_a_read_that_does_not_wait_stops_at_an_empty_page_that_did_not_mov
     client, answers = connect(Client, {"ReadRecords": list(pages)})
     stream = client.get_stream(ref=ref, body_type=str)
 
-    read = [page async for page in stream.read_pages(from_offset=_offset(1))]
+    read = [page async for page in stream.read_pages(after_offset=_offset(1))]
 
     assert read == pages
     assert [started.arg for started in answers.started] == [
-        ReadRecordsRequest(ref=ref, from_offset=_offset(1)),
-        ReadRecordsRequest(ref=ref, from_offset=_offset(3)),
+        ReadRecordsRequest(ref=ref, after_offset=_offset(1)),
+        ReadRecordsRequest(ref=ref, after_offset=_offset(3)),
     ]
     # The iteration uses one Nexus client, and each page is a new operation.
     assert len(client.created_clients) == 1
@@ -694,7 +694,7 @@ async def test_a_pending_cancellation_stops_the_next_poll_of_an_empty_page() -> 
     # This sample's helper requires a nonzero wait to continue at the same offset.
     async def consume() -> None:
         _ = await anext(
-            stream.read(from_offset=_offset(1), wait=datetime.timedelta(seconds=1))
+            stream.read(after_offset=_offset(1), wait=datetime.timedelta(seconds=1))
         )
 
     task = asyncio.create_task(consume())
@@ -757,13 +757,15 @@ async def test_a_waiting_read_goes_on_after_an_empty_page_at_the_same_offset() -
     client, answers = connect(Client, {"ReadRecords": list(pages)})
     stream = client.get_stream(ref=ref, body_type=str)
 
-    read = [page async for page in stream.read_pages(from_offset=_offset(1), wait=wait)]
+    read = [
+        page async for page in stream.read_pages(after_offset=_offset(1), wait=wait)
+    ]
 
     assert read == pages
     assert [started.arg for started in answers.started] == [
-        ReadRecordsRequest(ref=ref, from_offset=_offset(1), wait=wait),
-        ReadRecordsRequest(ref=ref, from_offset=_offset(2), wait=wait),
-        ReadRecordsRequest(ref=ref, from_offset=_offset(2), wait=wait),
+        ReadRecordsRequest(ref=ref, after_offset=_offset(1), wait=wait),
+        ReadRecordsRequest(ref=ref, after_offset=_offset(2), wait=wait),
+        ReadRecordsRequest(ref=ref, after_offset=_offset(2), wait=wait),
     ]
 
 
@@ -788,8 +790,8 @@ async def test_a_read_from_the_beginning_resumes_after_its_first_last_offset() -
     assert read == pages
     assert [started.arg for started in answers.started[1:]] == [
         ReadRecordsRequest(ref=ref, wait=wait),
-        ReadRecordsRequest(ref=ref, from_offset=_offset(5), wait=wait),
-        ReadRecordsRequest(ref=ref, from_offset=_offset(6), wait=wait),
+        ReadRecordsRequest(ref=ref, after_offset=_offset(5), wait=wait),
+        ReadRecordsRequest(ref=ref, after_offset=_offset(6), wait=wait),
     ]
     # The handle reads on the Nexus client of its create.
     assert len(client.created_clients) == 1
@@ -829,12 +831,12 @@ async def test_a_changed_page_does_not_change_the_next_request() -> None:
     )
     stream = client.get_stream(ref=ref, body_type=str)
 
-    async for page in stream.read_pages(from_offset=_offset(1), wait=wait):
+    async for page in stream.read_pages(after_offset=_offset(1), wait=wait):
         page.last_offset = _offset(9)
 
     assert [started.arg for started in answers.started] == [
-        ReadRecordsRequest(ref=ref, from_offset=_offset(1), wait=wait),
-        ReadRecordsRequest(ref=ref, from_offset=_offset(2), wait=wait),
+        ReadRecordsRequest(ref=ref, after_offset=_offset(1), wait=wait),
+        ReadRecordsRequest(ref=ref, after_offset=_offset(2), wait=wait),
     ]
 
 
@@ -866,14 +868,14 @@ async def test_read_yields_each_record_and_resumes_after_it() -> None:
     )
     stream = client.get_stream(ref=ref, body_type=str)
 
-    read = stream.read(from_offset=_offset(10), wait=wait)
+    read = stream.read(after_offset=_offset(10), wait=wait)
     seen: list[tuple[bytes, bytes | None]] = []
     async for record in read:
         seen.append(
-            (record.offset, read.next_request and read.next_request.from_offset)
+            (record.offset, read.next_request and read.next_request.after_offset)
         )
 
-    # A from-offset is exclusive, so after a Record the read resumes after that Record's own
+    # A after-offset is exclusive, so after a Record the read resumes after that Record's own
     # offset. After a page's last Record, it goes on after the page's newest offset.
     assert seen == [
         (_offset(10), _offset(10)),
@@ -882,9 +884,9 @@ async def test_read_yields_each_record_and_resumes_after_it() -> None:
     ]
     assert read.next_request is None
     assert [started.arg for started in answers.started] == [
-        ReadRecordsRequest(ref=ref, from_offset=_offset(10), wait=wait),
-        ReadRecordsRequest(ref=ref, from_offset=_offset(12), wait=wait),
-        ReadRecordsRequest(ref=ref, from_offset=_offset(12), wait=wait),
+        ReadRecordsRequest(ref=ref, after_offset=_offset(10), wait=wait),
+        ReadRecordsRequest(ref=ref, after_offset=_offset(12), wait=wait),
+        ReadRecordsRequest(ref=ref, after_offset=_offset(12), wait=wait),
     ]
 
 
@@ -912,18 +914,18 @@ async def test_a_new_read_resumes_from_the_next_request_of_a_stopped_read() -> N
     )
     stream = client.get_stream(ref=ref, body_type=str)
 
-    read = stream.read(from_offset=_offset(1))
+    read = stream.read(after_offset=_offset(1))
     first = await anext(read)
     saved = read.next_request
     assert first.offset == _offset(1)
     assert saved is not None
 
-    resumed = stream.read(from_offset=saved.from_offset)
+    resumed = stream.read(after_offset=saved.after_offset)
 
     assert [record.offset async for record in resumed] == [_offset(2)]
     assert [started.arg for started in answers.started] == [
-        ReadRecordsRequest(ref=ref, from_offset=_offset(1)),
-        ReadRecordsRequest(ref=ref, from_offset=_offset(1)),
+        ReadRecordsRequest(ref=ref, after_offset=_offset(1)),
+        ReadRecordsRequest(ref=ref, after_offset=_offset(1)),
     ]
 
 
@@ -948,16 +950,16 @@ async def test_a_changed_record_does_not_change_the_next_request() -> None:
     )
     stream = client.get_stream(ref=ref, body_type=str)
 
-    read = stream.read(from_offset=_offset(1), wait=wait)
+    read = stream.read(after_offset=_offset(1), wait=wait)
     next_offsets: list[bytes | None] = []
     async for record in read:
         record.offset = _offset(9)
-        next_offsets.append(read.next_request and read.next_request.from_offset)
+        next_offsets.append(read.next_request and read.next_request.after_offset)
 
     assert next_offsets == [_offset(1), _offset(2)]
     assert [started.arg for started in answers.started] == [
-        ReadRecordsRequest(ref=ref, from_offset=_offset(1), wait=wait),
-        ReadRecordsRequest(ref=ref, from_offset=_offset(2), wait=wait),
+        ReadRecordsRequest(ref=ref, after_offset=_offset(1), wait=wait),
+        ReadRecordsRequest(ref=ref, after_offset=_offset(2), wait=wait),
     ]
 
 
@@ -1033,11 +1035,11 @@ async def test_each_workflow_page_is_the_call_of_the_workflow_read(
     monkeypatch.setattr(workflow_stream_module, "_read_records", read_records)
     stream = workflow_stream_module.Stream(ref=ref, created=None)
 
-    assert await stream.read_page(from_offset=_offset(1)) == pages[0]
+    assert await stream.read_page(after_offset=_offset(1)) == pages[0]
     calls.clear()
-    read = stream.read(from_offset=_offset(1))
+    read = stream.read(after_offset=_offset(1))
     seen = [
-        (record.offset, read.next_request and read.next_request.from_offset)
+        (record.offset, read.next_request and read.next_request.after_offset)
         async for record in read
     ]
 
@@ -1048,8 +1050,8 @@ async def test_each_workflow_page_is_the_call_of_the_workflow_read(
     assert seen == [(_offset(1), _offset(1)), (_offset(2), _offset(2))]
     assert read.next_request is None
     assert calls == [
-        (ReadRecordsRequest(ref=ref, from_offset=_offset(1)), str),
-        (ReadRecordsRequest(ref=ref, from_offset=_offset(2)), str),
+        (ReadRecordsRequest(ref=ref, after_offset=_offset(1)), str),
+        (ReadRecordsRequest(ref=ref, after_offset=_offset(2)), str),
     ]
     # The Workflow iterator takes no RPC options, since Workflow code has no RPC.
     if typing.TYPE_CHECKING:

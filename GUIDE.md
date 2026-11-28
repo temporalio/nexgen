@@ -2486,7 +2486,7 @@ the method. Remove such a method instead. Go refuses a method omitted for
 ```wit
 /// @nexus.operation "read-records"
 /// @nexus.api-omit targets="workflow"
-read: func(from-offset: option<list<u8>>) -> read-records-response;
+read: func(after-offset: option<list<u8>>) -> read-records-response;
 ```
 
 ---
@@ -2935,7 +2935,7 @@ def next_read_request(request, response):
     # A read that doesn't wait stops at the newest Record.
     if not response.records and not request.wait:
         return None
-    return dataclasses.replace(request, from_offset=response.next_offset)
+    return dataclasses.replace(request, after_offset=response.last_offset)
 ```
 
 With `items="<field>"`, nexgen also generates `iter_<name>_items` on the client
@@ -2960,12 +2960,12 @@ read-records: func(request: read-records-request) -> read-records-response;
 
 ```python
 def resume_read_request(request, item):
-    return dataclasses.replace(request, from_offset=item.offset + 1)
+    return dataclasses.replace(request, after_offset=item.offset)
 ```
 
 To resume, pass the fields of a saved `next_request` to the item iterator. A
 resource method's iterator takes only the method's parameters, such as
-`from_offset` of the Stream's `read`.
+`after_offset` of the Stream's `read`.
 
 The stream sample's full helpers are in
 [`temporal_support/poll.py`](advanced/samples/python/temporal_support/poll.py).
@@ -2985,7 +2985,7 @@ The stream sample's full helpers are in
   `bytes` field. It also refuses `python-resume` without `items`, and `items` in
   a package with a model or resource called `PollIterator`.
 - Use `asyncio.timeout` to limit a whole iteration. After an error, start a new
-  iteration at the last page's `next_offset`.
+  iteration at the last page's `last_offset`.
 
 ---
 

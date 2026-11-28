@@ -160,18 +160,18 @@ describe("stream-service generated output", () => {
   test("maps every field of a read request through its proto", () => {
     const proto: temporal.api.streamservice.v1.IReadRecordsRequest = {
       ref: { id: "stream-1" },
-      fromOffset: _offset(7),
+      afterOffset: _offset(7),
       maxRecords: 10,
     };
 
     const model = readRecordsRequestTransferTypeConverter.fromTransferType(proto);
 
     expect(model.ref.id).toBe("stream-1");
-    expect(model.fromOffset).toEqual(_offset(7));
+    expect(model.afterOffset).toEqual(_offset(7));
     expect(model.maxRecords).toBe(10);
     const wire = readRecordsRequestTransferTypeConverter.toTransferType(model);
     expect(wire.ref?.id).toBe("stream-1");
-    expect(wire.fromOffset).toEqual(_offset(7));
+    expect(wire.afterOffset).toEqual(_offset(7));
   });
 
   test("wraps each value of an append in its record on the wire", () => {

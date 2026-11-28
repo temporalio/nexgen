@@ -17,7 +17,7 @@ def next_read_request(request: typing.Any, response: typing.Any) -> typing.Any:
     if (
         not response.records
         and not request.wait
-        and last_offset in (None, request.from_offset)
+        and last_offset in (None, request.after_offset)
     ):
         return None
     if last_offset is None:
@@ -31,6 +31,4 @@ def resume_read_request(request: typing.Any, record: typing.Any) -> typing.Any:
 
 
 def _read_after(request: typing.Any, offset: bytes) -> typing.Any:
-    # A from-offset is exclusive, so a read after an offset passes that offset, with no
-    # arithmetic.
-    return dataclasses.replace(request, from_offset=offset)
+    return dataclasses.replace(request, after_offset=offset)

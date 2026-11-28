@@ -40,23 +40,23 @@ namespace Nexgen.DotNetExamples.Tests
         }
 
         [Fact]
-        public void AReadFromOffsetRoundTripsAsBytes()
+        public void AReadAfterOffsetRoundTripsAsBytes()
         {
             var offset = new byte[] { 0, 0, 0, 0, 0, 0, 0, 7 };
             var model = new StreamServiceExample.ReadRecordsRequest<Turn>(
                 new StreamServiceExample.StreamRef<Turn>("stream-1"))
             {
-                FromOffset = offset,
+                AfterOffset = offset,
             };
 
             var wire = Assert.IsType<WireReadRecordsRequest>(
                 CreateSdkConverter(typeof(StreamServiceExample.ReadRecordsRequest<Turn>))
                     .ToTransferType(model));
-            Assert.Equal(offset, wire.FromOffset.ToByteArray());
+            Assert.Equal(offset, wire.AfterOffset.ToByteArray());
 
             var decoded = FromPayload<StreamServiceExample.ReadRecordsRequest<Turn>>(
                 ToPayload(model));
-            Assert.Equal(offset, decoded.FromOffset);
+            Assert.Equal(offset, decoded.AfterOffset);
         }
 
         // A newer server can send a Stream status that this code doesn't know.
