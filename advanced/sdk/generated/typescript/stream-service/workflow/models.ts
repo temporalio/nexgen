@@ -1161,7 +1161,7 @@ export interface ReadRecordsRequest<BodyT> {
   /**
    * Read after this offset. Empty means from the beginning.
    */
-  fromOffset?: Uint8Array;
+  afterOffset?: Uint8Array;
   /**
    * The maximum Records per page. Zero uses the configured default.
    */
@@ -1186,7 +1186,7 @@ function readRecordsRequestFromProto<BodyT>(
     ref: streamRefFromProto(requiredField(proto.ref, "ReadRecordsRequest", "ref"), {
       bodyT: typeInfo.bodyT,
     }),
-    fromOffset: proto.fromOffset ?? undefined,
+    afterOffset: proto.afterOffset ?? undefined,
     maxRecords: proto.maxRecords ?? undefined,
     maxBytes: proto.maxBytes ?? undefined,
     wait: proto.wait == null ? undefined : support.durationFromProto(proto.wait),
@@ -1203,7 +1203,7 @@ function readRecordsRequestToProto<BodyT>(
     ref: streamRefToProto(requiredField(model.ref, "ReadRecordsRequest", "ref"), {
       bodyT: typeInfo.bodyT,
     }),
-    fromOffset: model.fromOffset,
+    afterOffset: model.afterOffset,
     maxRecords: model.maxRecords,
     maxBytes: model.maxBytes,
     wait: model.wait == null ? undefined : support.durationToProto(model.wait),

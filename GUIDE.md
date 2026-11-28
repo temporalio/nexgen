@@ -2487,7 +2487,7 @@ the method. Remove such a method instead. Go refuses a method omitted for
 ```wit
 /// @nexus.operation "read-records"
 /// @nexus.api-omit targets="workflow"
-read: func(from-offset: option<list<u8>>) -> read-records-response;
+read: func(after-offset: option<list<u8>>) -> read-records-response;
 ```
 
 ---
@@ -2965,12 +2965,12 @@ read-records: func(request: read-records-request) -> read-records-response;
 
 ```python
 def resume_read_request(request, item):
-    return dataclasses.replace(request, from_offset=item.offset)
+    return dataclasses.replace(request, after_offset=item.offset)
 ```
 
 To resume, pass the fields of a saved `next_request` to the item iterator. A
 resource method's iterator takes only the method's parameters, such as
-`from_offset` of the Stream's `read`.
+`after_offset` of the Stream's `read`.
 
 The Python SDK’s Stream continuation and resume helpers are in
 [its support module](advanced/sdk/python/temporalio/nexus/system/_support.py).

@@ -1037,7 +1037,7 @@ class ReadRecordsRequest(typing.Generic[BodyT]):
     """Read Records after an offset."""
 
     ref: StreamRef[BodyT]
-    from_offset: bytes | None = None
+    after_offset: bytes | None = None
     max_records: int | None = None
     max_bytes: int | None = None
     wait: datetime.timedelta | None = None
@@ -1069,7 +1069,7 @@ class _ReadRecordsRequestTransferTypeConverter(
         )
         return ReadRecordsRequest(
             ref=ref,
-            from_offset=value.from_offset if bool(value.from_offset) else None,
+            after_offset=value.after_offset if bool(value.after_offset) else None,
             max_records=value.max_records if value.max_records != 0 else None,
             max_bytes=value.max_bytes if value.max_bytes != 0 else None,
             wait=_support.duration_from_proto(value.wait)
@@ -1086,8 +1086,8 @@ class _ReadRecordsRequestTransferTypeConverter(
         message.ref.CopyFrom(
             _StreamRefTransferTypeConverter().to_transfer_type(value.ref)
         )
-        if value.from_offset is not None:
-            message.from_offset = value.from_offset
+        if value.after_offset is not None:
+            message.after_offset = value.after_offset
         if value.max_records is not None:
             message.max_records = value.max_records
         if value.max_bytes is not None:

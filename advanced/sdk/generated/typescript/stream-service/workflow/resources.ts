@@ -34,14 +34,14 @@ export class Stream<BodyT = unknown> {
   }
 
   public async read(
-    fromOffset?: Uint8Array,
+    afterOffset?: Uint8Array,
     maxRecords?: number,
     wait?: common.Duration,
     maxBytes?: number,
   ): Promise<ReadRecordsResponse<BodyT>> {
     const request = {
       ref: this.ref,
-      fromOffset: fromOffset,
+      afterOffset: afterOffset,
       maxRecords: maxRecords,
       maxBytes: maxBytes,
       wait: wait,

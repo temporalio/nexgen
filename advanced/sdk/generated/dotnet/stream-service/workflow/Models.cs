@@ -715,7 +715,7 @@ namespace Temporalio.Workflows
         /// <summary>
         /// Read after this offset. Empty means from the beginning.
         /// </summary>
-        public byte[]? FromOffset { get; init; }
+        public byte[]? AfterOffset { get; init; }
         /// <summary>
         /// The maximum Records per page. Zero uses the configured default.
         /// </summary>
@@ -733,7 +733,7 @@ namespace Temporalio.Workflows
         {
             return new ReadRecordsRequest<TBody>(StreamRef<TBody>.FromTransferType(wire.Ref))
             {
-                FromOffset = wire.FromOffset.ToByteArray(),
+                AfterOffset = wire.AfterOffset.ToByteArray(),
                 MaxRecords = wire.MaxRecords == 0 ? null : wire.MaxRecords,
                 MaxBytes = wire.MaxBytes == 0 ? null : wire.MaxBytes,
                 Wait = wire.Wait == null ? null : Temporalio.Nexus.SystemNexus.ProtoExtensions.FromDurationProto(wire.Wait),
@@ -744,9 +744,9 @@ namespace Temporalio.Workflows
         {
             var proto = new Temporalio.Api.Sdk.V1.ReadRecordsRequest();
             proto.Ref = (Temporalio.Api.Sdk.V1.StreamRef)Ref.ToTransferType();
-            if (FromOffset is { } fromOffset)
+            if (AfterOffset is { } afterOffset)
             {
-                proto.FromOffset = Google.Protobuf.ByteString.CopyFrom(fromOffset);
+                proto.AfterOffset = Google.Protobuf.ByteString.CopyFrom(afterOffset);
             }
             if (MaxRecords is { } maxRecords)
             {
