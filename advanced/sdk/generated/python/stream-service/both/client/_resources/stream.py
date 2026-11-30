@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio as _asyncio
 import collections.abc
 import typing
 import typing_extensions
@@ -122,7 +123,7 @@ class Stream(typing.Generic[BodyT]):
 
     async def read_page(
         self,
-        from_offset: bytes | None = None,
+        after_offset: bytes | None = None,
         max_records: int | None = None,
         wait: datetime.timedelta | None = None,
         max_bytes: int | None = None,
@@ -133,7 +134,7 @@ class Stream(typing.Generic[BodyT]):
         """Read one page of Records. The poll iterator reads them all."""
         request = ReadRecordsRequest(
             ref=self.ref,
-            from_offset=from_offset,
+            after_offset=after_offset,
             max_records=max_records,
             max_bytes=max_bytes,
             wait=wait,
@@ -150,7 +151,7 @@ class Stream(typing.Generic[BodyT]):
 
     async def read_pages(
         self,
-        from_offset: bytes | None = None,
+        after_offset: bytes | None = None,
         max_records: int | None = None,
         wait: datetime.timedelta | None = None,
         max_bytes: int | None = None,
@@ -158,12 +159,12 @@ class Stream(typing.Generic[BodyT]):
         rpc_metadata: collections.abc.Mapping[str, str | bytes] | None = None,
         rpc_timeout: datetime.timedelta | None = None,
     ) -> collections.abc.AsyncGenerator[ReadRecordsResponse[BodyT], None]:
-        """Yield each response of ``read_page`` until the poll helper stops.
+        """Yield each response of ``read_page`` until the poll helper returns ``None``.
 
         Read one page of Records. The poll iterator reads them all.
 
         Args:
-            from_offset: Read after this offset. Empty means from the beginning.
+            after_offset: Read after this offset. Empty means from the beginning.
             max_records: The maximum number of Records in one page.
             wait: How long the read waits for a new Record or a close before an empty
                 page.
@@ -172,7 +173,7 @@ class Stream(typing.Generic[BodyT]):
         """
         request = ReadRecordsRequest(
             ref=self.ref,
-            from_offset=from_offset,
+            after_offset=after_offset,
             max_records=max_records,
             max_bytes=max_bytes,
             wait=wait,
@@ -192,11 +193,12 @@ class Stream(typing.Generic[BodyT]):
             yield response
             if next_request is None:
                 return
+            await _asyncio.sleep(0)
             request = next_request
 
     def read(
         self,
-        from_offset: bytes | None = None,
+        after_offset: bytes | None = None,
         max_records: int | None = None,
         wait: datetime.timedelta | None = None,
         max_bytes: int | None = None,
@@ -207,12 +209,12 @@ class Stream(typing.Generic[BodyT]):
         """Yield each item of ``read_pages``, page by page.
 
         ``next_request`` resumes after the last item that the iterator yielded. It is
-        ``None`` after the last page.
+        ``None`` when the page helper returns ``None``.
 
         Read one page of Records. The poll iterator reads them all.
 
         Args:
-            from_offset: Read after this offset. Empty means from the beginning.
+            after_offset: Read after this offset. Empty means from the beginning.
             max_records: The maximum number of Records in one page.
             wait: How long the read waits for a new Record or a close before an empty
                 page.
@@ -221,7 +223,7 @@ class Stream(typing.Generic[BodyT]):
         """
         request = ReadRecordsRequest(
             ref=self.ref,
-            from_offset=from_offset,
+            after_offset=after_offset,
             max_records=max_records,
             max_bytes=max_bytes,
             wait=wait,
@@ -229,7 +231,7 @@ class Stream(typing.Generic[BodyT]):
         return PollIterator(
             request,
             self.read_pages(
-                from_offset=from_offset,
+                after_offset=after_offset,
                 max_records=max_records,
                 wait=wait,
                 max_bytes=max_bytes,

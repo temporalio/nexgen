@@ -313,17 +313,13 @@ module.
 
 ### .NET
 
-Pass the C# **namespace**, not a source path or assembly name:
-`--support-package Nexgen.Support` for the sample. Put hand-written `.cs` files
-such as
+Pass the C# namespace as `--support-package`. The sample uses `Nexgen.Support`.
+Keep authored files such as
 [`TemporalSupport.cs`](advanced/samples/dotnet/TemporalSupport/TemporalSupport.cs)
-outside regenerated output and compile them into the **same project/assembly**
-as the generated files. This is why the sample's `internal` helpers work; simply
-referencing a separate support DLL would not give the generated code access to
-those members. The support namespace need not equal the generated models'
-namespace. If your `.csproj` disables default compile items or excludes
-directories, explicitly include the authored sources (see
-[`Nexgen.DotNetStreamService.csproj`](advanced/samples/dotnet/Nexgen.DotNetStreamService.csproj)).
+outside the generated directory. Compile them in the same assembly so the
+generated code can call their `internal` helpers. The support and model
+namespaces can differ. If your project disables default compile items or
+excludes the support directory, add the authored sources as `Compile` items.
 
 ```sh
 cargo run --features advanced -- dotnet advanced/samples/inputs/proto-backed-showcase.wit \
@@ -2487,7 +2483,7 @@ the method. Remove such a method instead. Go refuses a method omitted for
 ```wit
 /// @nexus.operation "read-records"
 /// @nexus.api-omit targets="workflow"
-read: func(from-offset: option<list<u8>>) -> read-records-response;
+read: func(after-offset: option<list<u8>>) -> read-records-response;
 ```
 
 ---
@@ -2901,7 +2897,8 @@ type or transform expression refers to an otherwise-unavailable module.
 Generates an `iter_<name>` async iterator on the client extension. The iterator
 sends the request, yields the response, and calls
 `<support-helper>(request, response)` for the next request. The helper is a sync
-function in the `--support-package`. It returns `None` to stop.
+function in the `--support-package`. It returns `None` to stop. When it returns
+a next request, the client yields to `asyncio` before sending that request.
 
 A resource method `<method>` that binds the operation gets these methods
 instead. The short name is the iterator that callers should use first:
@@ -2933,24 +2930,24 @@ def next_read_request(request, response):
     if response.done:
         return None
     # A read that doesn't wait stops at the newest Record.
-    if not response.records and not request.wait:
-        return None
-    return dataclasses.replace(request, from_offset=response.next_offset)
+    if not response.records:
+        return request if request.wait else None
+    return dataclasses.replace(request, after_offset=response.records[-1].offset)
 ```
 
 With `items="<field>"`, nexgen also generates `iter_<name>_items` on the client
 extension, and `<method>` on a resource method. The item iterator takes the
 parameters of the page iterator, reads its pages, and yields the items of the
-list field `<field>` of each response. It returns a `PollIterator`, whose
-`next_request` is the request to resume with:
+list field `<field>` of each response. Each item iterator returns a
+`PollIterator` whose `next_request` is the request to resume with:
 
 - After an item, the `python-resume` helper gives it. The helper takes the
   page's request and the item, and returns the request that resumes after the
   item.
 - Without `python-resume`, it reads the item's page again, so a resumed read can
   yield an item twice.
-- After a page's last item, it is the page helper's request. It is `None` after
-  the last page.
+- After a page's last item, it is the page helper's request. It is `None` when
+  the page helper returns `None`.
 
 ```wit
 /// @nexus.poll python="next_read_request" items="records"
@@ -2960,15 +2957,15 @@ read-records: func(request: read-records-request) -> read-records-response;
 
 ```python
 def resume_read_request(request, item):
-    return dataclasses.replace(request, from_offset=item.offset + 1)
+    return dataclasses.replace(request, after_offset=item.offset)
 ```
 
 To resume, pass the fields of a saved `next_request` to the item iterator. A
 resource method's iterator takes only the method's parameters, such as
-`from_offset` of the Stream's `read`.
+`after_offset` of the Stream's `read`.
 
-The stream sample's full helpers are in
-[`temporal_support/poll.py`](advanced/samples/python/temporal_support/poll.py).
+The Python SDK’s Stream continuation and resume helpers are in
+[its support module](advanced/sdk/python/temporalio/nexus/system/_support.py).
 
 - On the client extension, `iter_<name>` yields pages, and `iter_<name>_items`
   yields the items in them. On a resource method, `<method>` yields the items,
@@ -2984,8 +2981,8 @@ The stream sample's full helpers are in
   `@nexus.omit`, or a field that isn't a list in the model, such as a proto
   `bytes` field. It also refuses `python-resume` without `items`, and `items` in
   a package with a model or resource called `PollIterator`.
-- Use `asyncio.timeout` to limit a whole iteration. After an error, start a new
-  iteration at the last page's `next_offset`.
+- Use `asyncio.timeout` to limit a whole iteration. After an error, resume after
+  the last Record you consumed.
 
 ---
 
