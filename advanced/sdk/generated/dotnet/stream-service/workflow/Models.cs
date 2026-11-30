@@ -524,7 +524,7 @@ namespace Temporalio.Workflows
         /// </summary>
         public WorkflowTaskAttempt Task { get; init; }
         /// <summary>
-        /// The Local Activity's own attempt number in that Workflow Task, from 1.
+        /// The Local Activity's retry number, starting at 1.
         /// </summary>
         public int Attempt { get; init; }
 
@@ -568,11 +568,12 @@ namespace Temporalio.Workflows
         /// <summary>
         /// Initializes a new instance of the <see cref="LocalActivityProducer"/> class.
         /// </summary>
-        public LocalActivityProducer(string @namespace, string workflowId, string runId, string activityId, LocalActivityAttempt attempt)
+        public LocalActivityProducer(string @namespace, string workflowId, string runId, long workflowTaskId, string activityId, LocalActivityAttempt attempt)
         {
             Namespace = @namespace;
             WorkflowId = workflowId;
             RunId = runId;
+            WorkflowTaskId = workflowTaskId;
             ActivityId = activityId;
             Attempt = attempt;
         }
@@ -580,12 +581,16 @@ namespace Temporalio.Workflows
         public string Namespace { get; init; }
         public string WorkflowId { get; init; }
         public string RunId { get; init; }
+        /// <summary>
+        /// The original scheduling task's id. Retries retain it across Workflow timers.
+        /// </summary>
+        public long WorkflowTaskId { get; init; }
         public string ActivityId { get; init; }
         public LocalActivityAttempt Attempt { get; init; }
 
         internal static LocalActivityProducer FromTransferType(Temporalio.Api.Stream.V1.LocalActivityProducer wire)
         {
-            return new LocalActivityProducer(wire.Namespace, wire.WorkflowId, wire.RunId, wire.ActivityId, LocalActivityAttempt.FromTransferType(wire.Attempt));
+            return new LocalActivityProducer(wire.Namespace, wire.WorkflowId, wire.RunId, wire.WorkflowTaskId, wire.ActivityId, LocalActivityAttempt.FromTransferType(wire.Attempt));
         }
 
         internal Temporalio.Api.Stream.V1.LocalActivityProducer ToTransferType()
@@ -594,6 +599,7 @@ namespace Temporalio.Workflows
             proto.Namespace = Namespace;
             proto.WorkflowId = WorkflowId;
             proto.RunId = RunId;
+            proto.WorkflowTaskId = WorkflowTaskId;
             proto.ActivityId = ActivityId;
             proto.Attempt = (Temporalio.Api.Stream.V1.LocalActivityAttempt)Attempt.ToTransferType();
             return proto;
@@ -1215,7 +1221,7 @@ namespace Temporalio.Workflows
 
         public long StartedEventId { get; init; }
         /// <summary>
-        /// The attempt number of the task, starting at 1. Every task starts at 1 again.
+        /// The attempt number, starting at 1. The server can reset it while retrying a task.
         /// </summary>
         public int Attempt { get; init; }
         /// <summary>
