@@ -529,6 +529,10 @@ export interface WorkflowProducer {
    * The id of this run, not the first run id of its chain.
    */
   runId: string;
+  /**
+   * Stable across retries. Zero identifies the first Workflow Task in a run.
+   */
+  workflowTaskId: Long;
   attempt?: WorkflowTaskAttempt;
 }
 
@@ -551,6 +555,11 @@ function workflowProducerFromProto(
       "WorkflowProducer",
       "runId",
     ),
+    workflowTaskId: requiredField(
+      proto.workflowTaskId ?? Long.ZERO,
+      "WorkflowProducer",
+      "workflowTaskId",
+    ),
     attempt:
       proto.attempt == null ? undefined : workflowTaskAttemptFromProto(proto.attempt),
   };
@@ -563,6 +572,11 @@ function workflowProducerToProto(
     namespace: requiredField(model.namespace, "WorkflowProducer", "namespace"),
     workflowId: requiredField(model.workflowId, "WorkflowProducer", "workflowId"),
     runId: requiredField(model.runId, "WorkflowProducer", "runId"),
+    workflowTaskId: requiredField(
+      model.workflowTaskId,
+      "WorkflowProducer",
+      "workflowTaskId",
+    ),
     attempt:
       model.attempt == null ? undefined : workflowTaskAttemptToProto(model.attempt),
   };
