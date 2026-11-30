@@ -5702,6 +5702,7 @@ fn render_optional_python_imports_with_skipped_language_modules(
     skipped_language_modules: &BTreeSet<String>,
 ) -> bool {
     let simple_imports = [
+        // Request fields become parameters, so an `asyncio` field would hide the module.
         ("import asyncio as _asyncio\n", "_asyncio"),
         ("import collections.abc\n", "collections.abc"),
         ("import dataclasses\n", "dataclasses"),
