@@ -5702,8 +5702,7 @@ fn render_optional_python_imports_with_skipped_language_modules(
     skipped_language_modules: &BTreeSet<String>,
 ) -> bool {
     let simple_imports = [
-        // Request fields become parameters, so an `asyncio` field would hide the module.
-        ("import asyncio as _asyncio\n", "_asyncio"),
+        ("import asyncio\n", "asyncio"),
         ("import collections.abc\n", "collections.abc"),
         ("import dataclasses\n", "dataclasses"),
         ("import enum\n", "enum"),
@@ -10473,7 +10472,7 @@ fn render_client_poll_loop(
     start_line(output, target, "        if next_request is None:\n");
     start_line(output, target, "            return\n");
     // A local client can return without suspending, which prevents cancellation.
-    start_line(output, target, "        await _asyncio.sleep(0)\n");
+    start_line(output, target, "        await asyncio.sleep(0)\n");
     start_line(output, target, "        request = next_request\n");
 }
 

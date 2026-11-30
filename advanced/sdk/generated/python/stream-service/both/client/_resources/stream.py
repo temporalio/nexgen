@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import asyncio as _asyncio
+import asyncio
 import collections.abc
 import typing
 import typing_extensions
@@ -193,7 +193,7 @@ class Stream(typing.Generic[BodyT]):
             yield response
             if next_request is None:
                 return
-            await _asyncio.sleep(0)
+            await asyncio.sleep(0)
             request = next_request
 
     def read(
