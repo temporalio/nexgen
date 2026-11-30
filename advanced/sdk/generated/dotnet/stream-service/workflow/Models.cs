@@ -1125,7 +1125,7 @@ namespace Temporalio.Workflows
     }
 
     /// <summary>
-    /// The Producer of a Workflow run.
+    /// Workflow Task retries share this Producer. Separate tasks have different ids.
     /// </summary>
     [Temporalio.Converters.TemporalTransferTypeConverter(typeof(WorkflowProducer.TransferTypeConverter))]
     [GeneratedCode("nexgen", null)]
@@ -1134,11 +1134,12 @@ namespace Temporalio.Workflows
         /// <summary>
         /// Initializes a new instance of the <see cref="WorkflowProducer"/> class.
         /// </summary>
-        public WorkflowProducer(string @namespace, string workflowId, string runId)
+        public WorkflowProducer(string @namespace, string workflowId, string runId, long workflowTaskId)
         {
             Namespace = @namespace;
             WorkflowId = workflowId;
             RunId = runId;
+            WorkflowTaskId = workflowTaskId;
         }
 
         public string Namespace { get; init; }
@@ -1147,11 +1148,15 @@ namespace Temporalio.Workflows
         /// The id of this run, not the first run id of its chain.
         /// </summary>
         public string RunId { get; init; }
+        /// <summary>
+        /// Stable across retries. Zero identifies the first Workflow Task in a run.
+        /// </summary>
+        public long WorkflowTaskId { get; init; }
         public WorkflowTaskAttempt? Attempt { get; init; }
 
         internal static WorkflowProducer FromTransferType(Temporalio.Api.Stream.V1.WorkflowProducer wire)
         {
-            return new WorkflowProducer(wire.Namespace, wire.WorkflowId, wire.RunId)
+            return new WorkflowProducer(wire.Namespace, wire.WorkflowId, wire.RunId, wire.WorkflowTaskId)
             {
                 Attempt = wire.Attempt == null ? null : WorkflowTaskAttempt.FromTransferType(wire.Attempt),
             };
@@ -1163,6 +1168,7 @@ namespace Temporalio.Workflows
             proto.Namespace = Namespace;
             proto.WorkflowId = WorkflowId;
             proto.RunId = RunId;
+            proto.WorkflowTaskId = WorkflowTaskId;
             if (Attempt is { } attempt)
             {
                 proto.Attempt = (Temporalio.Api.Stream.V1.WorkflowTaskAttempt)attempt.ToTransferType();
