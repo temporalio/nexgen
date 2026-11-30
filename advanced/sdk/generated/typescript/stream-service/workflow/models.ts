@@ -1006,11 +1006,10 @@ export const clientProducerTransferTypeConverter = {
   },
 };
 export interface ReadRecordsResponse<BodyT> {
-  records: StreamRecord<BodyT>[];
   /**
-   * The next read starts here. If empty, use the last Record or request offset.
+   * Resume after the last Record. An empty page keeps the request offset.
    */
-  lastOffset?: Uint8Array;
+  records: StreamRecord<BodyT>[];
 }
 
 function readRecordsResponseFromProto<BodyT>(
@@ -1027,7 +1026,6 @@ function readRecordsResponseFromProto<BodyT>(
       "ReadRecordsResponse",
       "records",
     ),
-    lastOffset: proto.lastOffset ?? undefined,
   };
 }
 
@@ -1045,7 +1043,6 @@ function readRecordsResponseToProto<BodyT>(
       "ReadRecordsResponse",
       "records",
     ),
-    lastOffset: model.lastOffset,
   };
 }
 
@@ -1243,7 +1240,7 @@ export function createReadRecordsRequestTransferTypeConverter<BodyT>(
 }
 export interface DescribeStreamResponse {
   /**
-   * The newest offset. A read from it gives only later Records. Empty with none.
+   * The newest Record's offset. Read after it for later Records. Empty with none.
    */
   lastOffset?: Uint8Array;
 }

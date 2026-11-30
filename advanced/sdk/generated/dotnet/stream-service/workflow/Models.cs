@@ -460,7 +460,7 @@ namespace Temporalio.Workflows
     public record DescribeStreamResponse
     {
         /// <summary>
-        /// The newest offset. A read from it gives only later Records. Empty with none.
+        /// The newest Record's offset. Read after it for later Records. Empty with none.
         /// </summary>
         public byte[]? LastOffset { get; init; }
 
@@ -792,28 +792,20 @@ namespace Temporalio.Workflows
             Records = records;
         }
 
-        public IReadOnlyList<StreamRecord<TBody>> Records { get; init; }
         /// <summary>
-        /// The next read starts here. If empty, use the last Record or request offset.
+        /// Resume after the last Record. An empty page keeps the request offset.
         /// </summary>
-        public byte[]? LastOffset { get; init; }
+        public IReadOnlyList<StreamRecord<TBody>> Records { get; init; }
 
         internal static ReadRecordsResponse<TBody> FromTransferType(Temporalio.Api.StreamService.V1.ReadRecordsResponse wire)
         {
-            return new ReadRecordsResponse<TBody>(System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Select(wire.Records, item => StreamRecord<TBody>.FromTransferType(item))))
-            {
-                LastOffset = wire.LastOffset.ToByteArray(),
-            };
+            return new ReadRecordsResponse<TBody>(System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Select(wire.Records, item => StreamRecord<TBody>.FromTransferType(item))));
         }
 
         internal Temporalio.Api.StreamService.V1.ReadRecordsResponse ToTransferType()
         {
             var proto = new Temporalio.Api.StreamService.V1.ReadRecordsResponse();
             proto.Records.Add(System.Linq.Enumerable.Select(Records, item => (Temporalio.Api.Stream.V1.StreamRecord)item.ToTransferType()));
-            if (LastOffset is { } lastOffset)
-            {
-                proto.LastOffset = Google.Protobuf.ByteString.CopyFrom(lastOffset);
-            }
             return proto;
         }
 

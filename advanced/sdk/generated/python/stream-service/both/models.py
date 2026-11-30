@@ -1105,7 +1105,6 @@ temporalio.converter.transfer_type_convertible(
 @dataclasses.dataclass(slots=True)
 class ReadRecordsResponse(typing.Generic[BodyT]):
     records: list[StreamRecord[BodyT]]
-    last_offset: bytes | None = None
 
 
 class _ReadRecordsResponseTransferTypeConverter(
@@ -1137,7 +1136,6 @@ class _ReadRecordsResponseTransferTypeConverter(
         ]
         return ReadRecordsResponse(
             records=records,
-            last_offset=value.last_offset if bool(value.last_offset) else None,
         )
 
     @typing_extensions.override
@@ -1153,8 +1151,6 @@ class _ReadRecordsResponseTransferTypeConverter(
             item.CopyFrom(
                 _StreamRecordTransferTypeConverter().to_transfer_type(element)
             )
-        if value.last_offset is not None:
-            message.last_offset = value.last_offset
         return message
 
 
