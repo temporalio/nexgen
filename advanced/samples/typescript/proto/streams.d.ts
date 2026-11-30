@@ -141,7 +141,6 @@ declare module "@temporalio/proto" {
     }
     interface IReadRecordsResponse {
       records?: temporal.api.stream.v1.IStreamRecord[] | null;
-      lastOffset?: Uint8Array | null;
       done?: boolean | null;
     }
     interface IDescribeStreamRequest {

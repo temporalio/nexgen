@@ -284,31 +284,25 @@ class ReadRecordsResponse(_message.Message):
     DESCRIPTOR: _descriptor.Descriptor
 
     RECORDS_FIELD_NUMBER: _builtins.int
-    LAST_OFFSET_FIELD_NUMBER: _builtins.int
     DONE_FIELD_NUMBER: _builtins.int
-    last_offset: _builtins.bytes
-    """The last position that the read covered. The next read passes it as `after_offset`. Every
-    Store can give it, as the offset of the last Record in this page, or as the `after_offset`
-    of the request for an empty page. A Store can also give a later offset that skips only
-    entries of its own that aren't Records, so the next read doesn't scan them again.
-    """
     done: _builtins.bool
     """True when the Stream is closed and this page has its last Record. A read has no other sign
     of a close, because a close stores no Record. A read of a closed Stream with no Record left
     returns immediately with `done`.
     """
     @_builtins.property
-    def records(self) -> _containers.RepeatedCompositeFieldContainer[_message_pb2.StreamRecord]: ...
+    def records(self) -> _containers.RepeatedCompositeFieldContainer[_message_pb2.StreamRecord]:
+        """Resume after the last Record. An empty page leaves the request's `after_offset` unchanged."""
+
     def __init__(
         self,
         *,
         records: _abc.Iterable[_message_pb2.StreamRecord] | None = ...,
-        last_offset: _builtins.bytes = ...,
         done: _builtins.bool = ...,
     ) -> None: ...
     _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["done", b"done", "last_offset", b"last_offset", "records", b"records"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["done", b"done", "records", b"records"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 
@@ -353,8 +347,8 @@ class DescribeStreamResponse(_message.Message):
     LAST_OFFSET_FIELD_NUMBER: _builtins.int
     status: _stream_pb2.StreamStatus.ValueType
     last_offset: _builtins.bytes
-    """The offset of the newest Record, or an offset after it that skips no Record. A read from it
-    returns only the Records that come later. It's empty when the Stream has no Record.
+    """The offset of the newest Record. A read after it returns only later Records.
+    Empty when the Stream has no Record.
     """
     def __init__(
         self,

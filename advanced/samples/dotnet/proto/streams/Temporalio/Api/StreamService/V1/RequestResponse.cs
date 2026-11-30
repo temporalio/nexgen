@@ -46,17 +46,17 @@ namespace Temporalio.Api.StreamService.V1 {
             "ZWYYASABKAsyIS50ZW1wb3JhbC5hcGkuc3RyZWFtLnYxLlN0cmVhbVJlZhIU",
             "CgxhZnRlcl9vZmZzZXQYAiABKAwSEwoLbWF4X3JlY29yZHMYAyABKAUSEQoJ",
             "bWF4X2J5dGVzGAQgASgDEicKBHdhaXQYBSABKAsyGS5nb29nbGUucHJvdG9i",
-            "dWYuRHVyYXRpb24ibwoTUmVhZFJlY29yZHNSZXNwb25zZRI1CgdyZWNvcmRz",
+            "dWYuRHVyYXRpb24iWgoTUmVhZFJlY29yZHNSZXNwb25zZRI1CgdyZWNvcmRz",
             "GAEgAygLMiQudGVtcG9yYWwuYXBpLnN0cmVhbS52MS5TdHJlYW1SZWNvcmQS",
-            "EwoLbGFzdF9vZmZzZXQYAiABKAwSDAoEZG9uZRgDIAEoCCJHChVEZXNjcmli",
-            "ZVN0cmVhbVJlcXVlc3QSLgoDcmVmGAEgASgLMiEudGVtcG9yYWwuYXBpLnN0",
-            "cmVhbS52MS5TdHJlYW1SZWYiYgoWRGVzY3JpYmVTdHJlYW1SZXNwb25zZRIz",
-            "CgZzdGF0dXMYASABKA4yIy50ZW1wb3JhbC5hcGkuZW51bXMudjEuU3RyZWFt",
-            "U3RhdHVzEhMKC2xhc3Rfb2Zmc2V0GAIgASgMQrQBCiBpby50ZW1wb3JhbC5h",
-            "cGkuc3RyZWFtc2VydmljZS52MUIUUmVxdWVzdFJlc3BvbnNlUHJvdG9QAVox",
-            "Z28udGVtcG9yYWwuaW8vYXBpL3N0cmVhbXNlcnZpY2UvdjE7c3RyZWFtc2Vy",
-            "dmljZaoCH1RlbXBvcmFsaW8uQXBpLlN0cmVhbVNlcnZpY2UuVjHqAiJUZW1w",
-            "b3JhbGlvOjpBcGk6OlN0cmVhbVNlcnZpY2U6OlYxYgZwcm90bzM="));
+            "DAoEZG9uZRgDIAEoCCJHChVEZXNjcmliZVN0cmVhbVJlcXVlc3QSLgoDcmVm",
+            "GAEgASgLMiEudGVtcG9yYWwuYXBpLnN0cmVhbS52MS5TdHJlYW1SZWYiYgoW",
+            "RGVzY3JpYmVTdHJlYW1SZXNwb25zZRIzCgZzdGF0dXMYASABKA4yIy50ZW1w",
+            "b3JhbC5hcGkuZW51bXMudjEuU3RyZWFtU3RhdHVzEhMKC2xhc3Rfb2Zmc2V0",
+            "GAIgASgMQrQBCiBpby50ZW1wb3JhbC5hcGkuc3RyZWFtc2VydmljZS52MUIU",
+            "UmVxdWVzdFJlc3BvbnNlUHJvdG9QAVoxZ28udGVtcG9yYWwuaW8vYXBpL3N0",
+            "cmVhbXNlcnZpY2UvdjE7c3RyZWFtc2VydmljZaoCH1RlbXBvcmFsaW8uQXBp",
+            "LlN0cmVhbVNlcnZpY2UuVjHqAiJUZW1wb3JhbGlvOjpBcGk6OlN0cmVhbVNl",
+            "cnZpY2U6OlYxYgZwcm90bzM="));
       descriptor = pbr::FileDescriptor.FromGeneratedCode(descriptorData,
           new pbr::FileDescriptor[] { global::Google.Protobuf.WellKnownTypes.DurationReflection.Descriptor, global::Temporalio.Api.Enums.V1.StreamReflection.Descriptor, global::Temporalio.Api.Stream.V1.MessageReflection.Descriptor, },
           new pbr::GeneratedClrTypeInfo(null, null, new pbr::GeneratedClrTypeInfo[] {
@@ -67,7 +67,7 @@ namespace Temporalio.Api.StreamService.V1 {
             new pbr::GeneratedClrTypeInfo(typeof(global::Temporalio.Api.StreamService.V1.CloseStreamRequest), global::Temporalio.Api.StreamService.V1.CloseStreamRequest.Parser, new[]{ "Ref", "Producer" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::Temporalio.Api.StreamService.V1.CloseStreamResponse), global::Temporalio.Api.StreamService.V1.CloseStreamResponse.Parser, null, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::Temporalio.Api.StreamService.V1.ReadRecordsRequest), global::Temporalio.Api.StreamService.V1.ReadRecordsRequest.Parser, new[]{ "Ref", "AfterOffset", "MaxRecords", "MaxBytes", "Wait" }, null, null, null, null),
-            new pbr::GeneratedClrTypeInfo(typeof(global::Temporalio.Api.StreamService.V1.ReadRecordsResponse), global::Temporalio.Api.StreamService.V1.ReadRecordsResponse.Parser, new[]{ "Records", "LastOffset", "Done" }, null, null, null, null),
+            new pbr::GeneratedClrTypeInfo(typeof(global::Temporalio.Api.StreamService.V1.ReadRecordsResponse), global::Temporalio.Api.StreamService.V1.ReadRecordsResponse.Parser, new[]{ "Records", "Done" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::Temporalio.Api.StreamService.V1.DescribeStreamRequest), global::Temporalio.Api.StreamService.V1.DescribeStreamRequest.Parser, new[]{ "Ref" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::Temporalio.Api.StreamService.V1.DescribeStreamResponse), global::Temporalio.Api.StreamService.V1.DescribeStreamResponse.Parser, new[]{ "Status", "LastOffset" }, null, null, null, null)
           }));
@@ -1996,7 +1996,6 @@ namespace Temporalio.Api.StreamService.V1 {
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public ReadRecordsResponse(ReadRecordsResponse other) : this() {
       records_ = other.records_.Clone();
-      lastOffset_ = other.lastOffset_;
       done_ = other.done_;
       _unknownFields = pb::UnknownFieldSet.Clone(other._unknownFields);
     }
@@ -2012,28 +2011,13 @@ namespace Temporalio.Api.StreamService.V1 {
     private static readonly pb::FieldCodec<global::Temporalio.Api.Stream.V1.StreamRecord> _repeated_records_codec
         = pb::FieldCodec.ForMessage(10, global::Temporalio.Api.Stream.V1.StreamRecord.Parser);
     private readonly pbc::RepeatedField<global::Temporalio.Api.Stream.V1.StreamRecord> records_ = new pbc::RepeatedField<global::Temporalio.Api.Stream.V1.StreamRecord>();
+    /// <summary>
+    /// Resume after the last Record. An empty page leaves the request's `after_offset` unchanged.
+    /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public pbc::RepeatedField<global::Temporalio.Api.Stream.V1.StreamRecord> Records {
       get { return records_; }
-    }
-
-    /// <summary>Field number for the "last_offset" field.</summary>
-    public const int LastOffsetFieldNumber = 2;
-    private pb::ByteString lastOffset_ = pb::ByteString.Empty;
-    /// <summary>
-    /// The last position that the read covered. The next read passes it as `after_offset`. Every
-    /// Store can give it, as the offset of the last Record in this page, or as the `after_offset`
-    /// of the request for an empty page. A Store can also give a later offset that skips only
-    /// entries of its own that aren't Records, so the next read doesn't scan them again.
-    /// </summary>
-    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
-    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
-    public pb::ByteString LastOffset {
-      get { return lastOffset_; }
-      set {
-        lastOffset_ = pb::ProtoPreconditions.CheckNotNull(value, "value");
-      }
     }
 
     /// <summary>Field number for the "done" field.</summary>
@@ -2069,7 +2053,6 @@ namespace Temporalio.Api.StreamService.V1 {
         return true;
       }
       if(!records_.Equals(other.records_)) return false;
-      if (LastOffset != other.LastOffset) return false;
       if (Done != other.Done) return false;
       return Equals(_unknownFields, other._unknownFields);
     }
@@ -2079,7 +2062,6 @@ namespace Temporalio.Api.StreamService.V1 {
     public override int GetHashCode() {
       int hash = 1;
       hash ^= records_.GetHashCode();
-      if (LastOffset.Length != 0) hash ^= LastOffset.GetHashCode();
       if (Done != false) hash ^= Done.GetHashCode();
       if (_unknownFields != null) {
         hash ^= _unknownFields.GetHashCode();
@@ -2100,10 +2082,6 @@ namespace Temporalio.Api.StreamService.V1 {
       output.WriteRawMessage(this);
     #else
       records_.WriteTo(output, _repeated_records_codec);
-      if (LastOffset.Length != 0) {
-        output.WriteRawTag(18);
-        output.WriteBytes(LastOffset);
-      }
       if (Done != false) {
         output.WriteRawTag(24);
         output.WriteBool(Done);
@@ -2119,10 +2097,6 @@ namespace Temporalio.Api.StreamService.V1 {
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     void pb::IBufferMessage.InternalWriteTo(ref pb::WriteContext output) {
       records_.WriteTo(ref output, _repeated_records_codec);
-      if (LastOffset.Length != 0) {
-        output.WriteRawTag(18);
-        output.WriteBytes(LastOffset);
-      }
       if (Done != false) {
         output.WriteRawTag(24);
         output.WriteBool(Done);
@@ -2138,9 +2112,6 @@ namespace Temporalio.Api.StreamService.V1 {
     public int CalculateSize() {
       int size = 0;
       size += records_.CalculateSize(_repeated_records_codec);
-      if (LastOffset.Length != 0) {
-        size += 1 + pb::CodedOutputStream.ComputeBytesSize(LastOffset);
-      }
       if (Done != false) {
         size += 1 + 1;
       }
@@ -2157,9 +2128,6 @@ namespace Temporalio.Api.StreamService.V1 {
         return;
       }
       records_.Add(other.records_);
-      if (other.LastOffset.Length != 0) {
-        LastOffset = other.LastOffset;
-      }
       if (other.Done != false) {
         Done = other.Done;
       }
@@ -2184,10 +2152,6 @@ namespace Temporalio.Api.StreamService.V1 {
             break;
           case 10: {
             records_.AddEntriesFrom(input, _repeated_records_codec);
-            break;
-          }
-          case 18: {
-            LastOffset = input.ReadBytes();
             break;
           }
           case 24: {
@@ -2215,10 +2179,6 @@ namespace Temporalio.Api.StreamService.V1 {
             break;
           case 10: {
             records_.AddEntriesFrom(ref input, _repeated_records_codec);
-            break;
-          }
-          case 18: {
-            LastOffset = input.ReadBytes();
             break;
           }
           case 24: {
@@ -2513,8 +2473,8 @@ namespace Temporalio.Api.StreamService.V1 {
     public const int LastOffsetFieldNumber = 2;
     private pb::ByteString lastOffset_ = pb::ByteString.Empty;
     /// <summary>
-    /// The offset of the newest Record, or an offset after it that skips no Record. A read from it
-    /// returns only the Records that come later. It's empty when the Stream has no Record.
+    /// The offset of the newest Record. A read after it returns only later Records.
+    /// Empty when the Stream has no Record.
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]

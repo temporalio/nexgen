@@ -126,7 +126,6 @@ describe("stream-service generated output", () => {
           offset: _offset(1),
         },
       ],
-      lastOffset: _offset(1),
       done: true,
     };
 

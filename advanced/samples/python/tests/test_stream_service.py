@@ -107,7 +107,6 @@ def test_a_read_response_round_trips_with_its_records(models: types.ModuleType) 
                 offset=_offset(1),
             ),
         ],
-        last_offset=_offset(1),
         done=True,
     )
 
@@ -182,7 +181,6 @@ async def test_workflow_apis_call_the_stream_service(
                 model_types.StreamRecord(body="a", offset=_offset(2)),
                 model_types.StreamRecord(body="b", offset=_offset(3)),
             ],
-            last_offset=_offset(3),
             done=False,
         ),
         model_types.ReadRecordsResponse(records=[], done=True),

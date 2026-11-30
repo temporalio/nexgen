@@ -12,18 +12,10 @@ def next_page_request(_request: typing.Any, response: typing.Any) -> typing.Any:
 def next_read_request(request: typing.Any, response: typing.Any) -> typing.Any:
     if response.done:
         return None
-    last_offset = response.last_offset
     # A read that doesn't wait ends at the newest Record.
-    if (
-        not response.records
-        and not request.wait
-        and last_offset in (None, request.after_offset)
-    ):
-        return None
-    if last_offset is None:
-        # The read covered no Record, so the next read starts at the same offset.
-        return request
-    return _read_after(request, last_offset)
+    if not response.records:
+        return request if request.wait else None
+    return _read_after(request, response.records[-1].offset)
 
 
 def resume_read_request(request: typing.Any, record: typing.Any) -> typing.Any:
