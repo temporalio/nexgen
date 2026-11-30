@@ -594,7 +594,7 @@ export const workflowProducerTransferTypeConverter = {
 export interface WorkflowTaskAttempt {
   startedEventId: Long;
   /**
-   * The attempt number of the task, starting at 1. Every task starts at 1 again.
+   * The attempt number, starting at 1. The server can reset it while retrying a task.
    */
   attempt: number;
   /**
@@ -678,6 +678,10 @@ export interface LocalActivityProducer {
   namespace: string;
   workflowId: string;
   runId: string;
+  /**
+   * The original scheduling task's id. Retries retain it across Workflow timers.
+   */
+  workflowTaskId: Long;
   activityId: string;
   attempt: LocalActivityAttempt;
 }
@@ -701,6 +705,11 @@ function localActivityProducerFromProto(
       "LocalActivityProducer",
       "runId",
     ),
+    workflowTaskId: requiredField(
+      proto.workflowTaskId ?? Long.ZERO,
+      "LocalActivityProducer",
+      "workflowTaskId",
+    ),
     activityId: requiredField(
       proto.activityId === "" ? undefined : proto.activityId,
       "LocalActivityProducer",
@@ -719,6 +728,11 @@ function localActivityProducerToProto(
     namespace: requiredField(model.namespace, "LocalActivityProducer", "namespace"),
     workflowId: requiredField(model.workflowId, "LocalActivityProducer", "workflowId"),
     runId: requiredField(model.runId, "LocalActivityProducer", "runId"),
+    workflowTaskId: requiredField(
+      model.workflowTaskId,
+      "LocalActivityProducer",
+      "workflowTaskId",
+    ),
     activityId: requiredField(model.activityId, "LocalActivityProducer", "activityId"),
     attempt: localActivityAttemptToProto(
       requiredField(model.attempt, "LocalActivityProducer", "attempt"),
@@ -745,7 +759,7 @@ export interface LocalActivityAttempt {
    */
   task: WorkflowTaskAttempt;
   /**
-   * The Local Activity's own attempt number in that Workflow Task, from 1.
+   * The Local Activity's retry number, starting at 1.
    */
   attempt: number;
 }
