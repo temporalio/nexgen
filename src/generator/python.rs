@@ -1065,6 +1065,13 @@ impl<'a> ApiPlanner<'a> {
             origin(),
         )?;
         files.insert(format!("{dir}/_extensions.py"), extensions, origin())?;
+        if crate::nexgen_config::current().system_nexus {
+            files.insert(
+                format!("{dir}/_system_nexus_interceptor.py"),
+                render_system_nexus_client_interceptor(services),
+                GeneratedFileOrigin::fixed("generated Python system Nexus client interceptor"),
+            )?;
+        }
         if !resources.is_empty() {
             files.insert(
                 format!("{dir}/_resources/__init__.py"),
@@ -6767,6 +6774,103 @@ fn render_empty_package_init() -> String {
     let mut output = String::new();
     render_generated_file_header(&mut output);
     output
+}
+
+/// Client interception covers the whole request/response call, not the internal
+/// Nexus start/result lifecycle. The SDK supplies a direct executor at the terminal.
+fn render_system_nexus_client_interceptor(services: &[RenderedService<'_>]) -> String {
+    let operations = services
+        .iter()
+        .flat_map(|service| {
+            service
+                .operations
+                .iter()
+                .map(move |operation| (service, operation))
+        })
+        .collect::<Vec<_>>();
+    let mut output = String::new();
+    render_generated_file_header(&mut output);
+    output.push_str("\n\nimport abc\nimport datetime\nimport typing\nfrom collections.abc import Mapping\n\nfrom .. import models\n\n\n__all__ = [\n    \"_execute_system_nexus_operation\",\n    \"_SystemNexusClientOutboundInterceptorBase\",\n    \"_SystemNexusClientOutboundInterceptorTerminal\",\n]\n\n\n_OutputT = typing.TypeVar(\"_OutputT\")\n\n\n");
+    output.push_str("async def _execute_system_nexus_operation(\n    interceptor: _SystemNexusClientOutboundInterceptorBase,\n    *,\n    service: str,\n    operation: str,\n    request: object,\n    request_id: str,\n    output_type: type[_OutputT],\n    rpc_metadata: Mapping[str, str | bytes] | None = None,\n    rpc_timeout: datetime.timedelta | None = None,\n) -> _OutputT:\n");
+    for (service, operation) in &operations {
+        let output_type = system_nexus_type_expr(&operation.descriptor_output_ref);
+        output.push_str("    if service == ");
+        output.push_str(&python_string_literal(service.wire_name));
+        output.push_str(" and operation == ");
+        output.push_str(&python_string_literal(operation.wire_name));
+        output.push_str(":\n        return typing.cast(\n            \"_OutputT\",\n            await interceptor.");
+        output.push_str(&operation.attr_name);
+        output.push_str("(\n                typing.cast(\"");
+        output.push_str(&system_nexus_input_type_expr(operation));
+        output.push_str("\", request),\n");
+        if system_nexus_generic_output(operation) {
+            output.push_str("                output_type=typing.cast(\"type[");
+            output.push_str(&output_type);
+            output.push_str("]\", output_type),\n");
+        }
+        output.push_str("                request_id=request_id,\n                rpc_metadata=rpc_metadata,\n                rpc_timeout=rpc_timeout,\n            ),\n        )\n");
+    }
+    output.push_str(
+        "    raise ValueError(f\"unsupported System Nexus operation: {service}/{operation}\")\n",
+    );
+    output.push_str("\n\nclass _SystemNexusClientOutboundInterceptorBase(abc.ABC):\n");
+    output.push_str("    @abc.abstractmethod\n    def _next_system_nexus_interceptor(\n        self,\n    ) -> _SystemNexusClientOutboundInterceptorBase:\n        ...\n");
+    for (_, operation) in &operations {
+        render_system_nexus_client_hook_signature(&mut output, operation);
+        output.push_str("        \"\"\"Intercept the ");
+        output.push_str(operation.name);
+        output.push_str(" call and its response.\"\"\"\n");
+        output.push_str("        return await self._next_system_nexus_interceptor().");
+        output.push_str(&operation.attr_name);
+        output.push_str("(\n            request,\n");
+        if system_nexus_generic_output(operation) {
+            output.push_str("            output_type=output_type,\n");
+        }
+        output.push_str("            request_id=request_id,\n            rpc_metadata=rpc_metadata,\n            rpc_timeout=rpc_timeout,\n        )\n");
+    }
+    output.push_str("\n\nclass _SystemNexusClientOutboundInterceptorTerminal(abc.ABC):\n");
+    output.push_str("    @abc.abstractmethod\n    async def _execute_system_nexus_operation(\n        self,\n        *,\n        service: str,\n        operation: str,\n        request: object,\n        request_id: str,\n        output_type: type[_OutputT],\n        rpc_metadata: Mapping[str, str | bytes] | None,\n        rpc_timeout: datetime.timedelta | None,\n    ) -> _OutputT:\n        \"\"\"Execute directly, without entering generic Nexus interception.\"\"\"\n        ...\n");
+    for (service, operation) in &operations {
+        let output_type = system_nexus_type_expr(&operation.descriptor_output_ref);
+        render_system_nexus_client_hook_signature(&mut output, operation);
+        output.push_str(
+            "        return await self._execute_system_nexus_operation(\n            service=",
+        );
+        output.push_str(&python_string_literal(service.wire_name));
+        output.push_str(",\n            operation=");
+        output.push_str(&python_string_literal(operation.wire_name));
+        output.push_str(",\n            request=request,\n            output_type=");
+        if operation.output_none {
+            output.push_str("type(None)");
+        } else {
+            output.push_str(&system_nexus_output_class_expr(operation, &output_type));
+        }
+        if system_nexus_generic_output(operation) {
+            output.push_str(" if output_type is None else output_type");
+        }
+        output.push_str(",\n            request_id=request_id,\n            rpc_metadata=rpc_metadata,\n            rpc_timeout=rpc_timeout,\n        )\n");
+    }
+    output
+}
+
+fn render_system_nexus_client_hook_signature(
+    output: &mut String,
+    operation: &RenderedOperation<'_>,
+) {
+    let output_type = system_nexus_type_expr(&operation.descriptor_output_ref);
+    output.push_str("\n    async def ");
+    output.push_str(&operation.attr_name);
+    output.push_str("(\n        self, request: ");
+    output.push_str(&system_nexus_input_type_expr(operation));
+    output.push_str(", *, request_id: str,\n");
+    if system_nexus_generic_output(operation) {
+        output.push_str("        output_type: type[");
+        output.push_str(&output_type);
+        output.push_str("] | None = None,\n");
+    }
+    output.push_str("        rpc_metadata: Mapping[str, str | bytes] | None = None,\n        rpc_timeout: datetime.timedelta | None = None,\n    ) -> ");
+    output.push_str(&output_type);
+    output.push_str(":\n");
 }
 
 /// Renders the mixins that turn System Nexus operations into operation-specific

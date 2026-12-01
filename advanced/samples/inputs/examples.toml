@@ -2,6 +2,12 @@
 targets = ["workflow"]
 descriptors = "temporal"
 
+[client-interception]
+languages = ["python"]
+targets = ["client"]
+system_nexus = true
+descriptors = "temporal"
+
 [start-workflow]
 targets = ["workflow"]
 descriptors = "temporal"
