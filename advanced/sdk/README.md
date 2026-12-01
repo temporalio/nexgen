@@ -82,7 +82,7 @@ mainline:
 | SDK        | Upstream dependency                                                                                                                                                                                                                                                 | Required capabilities                                                                      |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
 | Go         | [#2914](https://github.com/temporalio/sdk-go/pull/2914)                                                                                                                                                                                                             | Destination storage routing                                                                |
-| Python     | `nexgen/all-integration-changes`: regeneration from [#2128](https://github.com/temporalio/sdk-python/pull/2128), runtime from [#2129](https://github.com/temporalio/sdk-python/pull/2129), routing from [#2147](https://github.com/temporalio/sdk-python/pull/2147) | Stream models, client and workflow generation, stream runtime, destination storage routing |
+| Python     | [#2180](https://github.com/temporalio/sdk-python/pull/2180), atop [#2128](https://github.com/temporalio/sdk-python/pull/2128) and [#2129](https://github.com/temporalio/sdk-python/pull/2129) | Stream models, client and workflow generation, stream runtime, typed client interception |
 | TypeScript | [#2720](https://github.com/temporalio/sdk-typescript/pull/2720)                                                                                                                                                                                                     | Destination storage routing                                                                |
 | .NET       | [#1060](https://github.com/temporalio/sdk-dotnet/pull/1060), atop [#1056](https://github.com/temporalio/sdk-dotnet/pull/1056) and [#1048](https://github.com/temporalio/sdk-dotnet/pull/1048)                                                                       | Optional notification context, destination storage routing, interceptor dispatch           |
 
@@ -126,7 +126,8 @@ for additional success criteria. Compilation alone is never a successful SDK
 validation.
 
 Python also runs basedpyright over the generated System Nexus package, its
-support module, the consuming workflow runtime, and the selected SDK tests.
+support module, the client interceptor and transport implementations, the
+consuming workflow runtime, and the selected SDK tests.
 Whole-SDK linting of unrelated features remains the SDK's own CI responsibility.
 
 Isolated worktrees, generated sources, and server logs are retained under
