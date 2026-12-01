@@ -158,7 +158,7 @@ class Stream(typing.Generic[BodyT]):
         rpc_metadata: collections.abc.Mapping[str, str | bytes] | None = None,
         rpc_timeout: datetime.timedelta | None = None,
     ) -> collections.abc.AsyncGenerator[ReadRecordsResponse[BodyT], None]:
-        """Yield each response of ``read_page`` until the poll helper returns ``None``.
+        """Yield each response of ``read_page`` until the poll helper stops.
 
         Read one page of Records. The poll iterator reads them all.
 

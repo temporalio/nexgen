@@ -1,4 +1,4 @@
-//! SDK tests catch runtime failures that generated snapshots cannot check.
+//! Execute SDK-native System Nexus tests against the pinned SDK submodules.
 
 use std::collections::BTreeMap;
 use std::ffi::OsString;

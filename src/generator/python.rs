@@ -10218,8 +10218,7 @@ fn poll_items_summary(pages: &str, doc: Option<&str>, resume: bool) -> String {
 }
 
 fn poll_function_summary(name: &str, doc: Option<&str>) -> String {
-    let summary =
-        format!("Yield each response of ``{name}`` until the poll helper returns ``None``.");
+    let summary = format!("Yield each response of ``{name}`` until the poll helper stops.");
     match doc.map(str::trim).filter(|doc| !doc.is_empty()) {
         Some(doc) => format!("{summary}\n\n{doc}"),
         None => summary,

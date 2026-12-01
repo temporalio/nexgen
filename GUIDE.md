@@ -313,13 +313,17 @@ module.
 
 ### .NET
 
-Pass the C# namespace as `--support-package`. The sample uses `Nexgen.Support`.
-Keep authored files such as
+Pass the C# **namespace**, not a source path or assembly name:
+`--support-package Nexgen.Support` for the sample. Put hand-written `.cs` files
+such as
 [`TemporalSupport.cs`](advanced/samples/dotnet/TemporalSupport/TemporalSupport.cs)
-outside the generated directory. Compile them in the same assembly so the
-generated code can call their `internal` helpers. The support and model
-namespaces can differ. If your project disables default compile items or
-excludes the support directory, add the authored sources as `Compile` items.
+outside regenerated output and compile them into the **same project/assembly**
+as the generated files. This is why the sample's `internal` helpers work; simply
+referencing a separate support DLL would not give the generated code access to
+those members. The support namespace need not equal the generated models'
+namespace. If your `.csproj` disables default compile items or excludes
+directories, explicitly include the authored sources (see
+[`Nexgen.DotNetStreamService.csproj`](advanced/samples/dotnet/Nexgen.DotNetStreamService.csproj)).
 
 ```sh
 cargo run --features advanced -- dotnet advanced/samples/inputs/proto-backed-showcase.wit \
@@ -2939,8 +2943,8 @@ def next_read_request(request, response):
 With `items="<field>"`, nexgen also generates `iter_<name>_items` on the client
 extension, and `<method>` on a resource method. The item iterator takes the
 parameters of the page iterator, reads its pages, and yields the items of the
-list field `<field>` of each response. Each item iterator returns a
-`PollIterator` whose `next_request` is the request to resume with:
+list field `<field>` of each response. It returns a `PollIterator`, whose
+`next_request` is the request to resume with:
 
 - After an item, the `python-resume` helper gives it. The helper takes the
   page's request and the item, and returns the request that resumes after the
