@@ -1,1 +1,1 @@
-Generate operation-specific Python System Nexus client outbound interceptor hooks that return typed responses rather than Nexus operation handles, preserving RPC options and generic response types.
+Generate operation-specific Python System Nexus client outbound interceptor hooks using typed Nexus input envelopes and operation handles, preserving call options, generic response types, and retry identity.

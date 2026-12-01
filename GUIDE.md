@@ -353,18 +353,19 @@ generated terminal methods to call directly. TypeScript integrations pass a
 direct scheduling callback to `dispatchSystemNexusSpecificInterceptors`.
 
 Python's client target emits `client/_system_nexus_interceptor.py` with an
-operation-specific dispatcher, forwarding base, and terminal. Client hooks use
-the operation name without a `start_` prefix and return the response model
-directly, not a Nexus operation handle. They receive the request, a stable
-`request_id` for retries, RPC metadata, and RPC timeout; generic responses also
-accept an `output_type`.
+operation-specific dispatcher, forwarding base, and terminal. Client hooks use a
+`start_` prefix and accept a typed SDK
+`StartNexusOperationInput[Request, Response]`, returning a client
+`NexusOperationHandle[Response]`. The envelope keeps the request, result type,
+RPC options, headers, and retry identity together. Interceptors that retry
+should forward the same input, or a dataclass copy, so the Store can deduplicate
+writes whose responses were lost.
 
-SDK client integrations call the generated `_execute_system_nexus_operation`
+SDK client integrations call the generated `_start_system_nexus_operation`
 dispatcher and supply the terminal's method of the same name. The terminal
-executor receives the service, operation, request, response type, and RPC
-options. It must execute the entire call directly, including retrieving the
-result, without entering generic Nexus start or result interception. Emitting
-the hooks does not by itself wire them into the SDK's client outbound chain.
+forwards the input unchanged to that direct-start primitive; it does not rebuild
+the envelope or enter generic Nexus start or result interception. Emitting the
+hooks does not by itself wire them into the SDK's client outbound chain.
 
 Dispatch rejects services and operations outside the generated bindings. .NET
 also rejects operations with generic request or response models because their
