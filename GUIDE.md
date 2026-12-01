@@ -2487,7 +2487,7 @@ the method. Remove such a method instead. Go refuses a method omitted for
 ```wit
 /// @nexus.operation "read-records"
 /// @nexus.api-omit targets="workflow"
-read: func(from-offset: option<list<u8>>) -> read-records-response;
+read: func(after-offset: option<list<u8>>) -> read-records-response;
 ```
 
 ---
@@ -2933,11 +2933,9 @@ def next_read_request(request, response):
     if response.done:
         return None
     # A read that doesn't wait stops at the newest Record.
-    if not response.records and not request.wait:
-        return None
-    return dataclasses.replace(
-        request, from_offset=response.last_offset or request.from_offset
-    )
+    if not response.records:
+        return request if request.wait else None
+    return dataclasses.replace(request, after_offset=response.records[-1].offset)
 ```
 
 With `items="<field>"`, nexgen also generates `iter_<name>_items` on the client
@@ -2962,12 +2960,12 @@ read-records: func(request: read-records-request) -> read-records-response;
 
 ```python
 def resume_read_request(request, item):
-    return dataclasses.replace(request, from_offset=item.offset)
+    return dataclasses.replace(request, after_offset=item.offset)
 ```
 
 To resume, pass the fields of a saved `next_request` to the item iterator. A
 resource method's iterator takes only the method's parameters, such as
-`from_offset` of the Stream's `read`.
+`after_offset` of the Stream's `read`.
 
 The Python SDK’s Stream continuation and resume helpers are in
 [its support module](advanced/sdk/python/temporalio/nexus/system/_support.py).
