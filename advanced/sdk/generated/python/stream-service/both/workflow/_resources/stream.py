@@ -149,7 +149,7 @@ class Stream(typing.Generic[BodyT]):
         """Yield each item of ``read_pages``, page by page.
 
         ``next_request`` resumes after the last item that the iterator yielded. It is
-        ``None`` after the last page.
+        ``None`` when the page helper returns ``None``.
 
         Read one page of Records. The poll iterator reads them all.
 
