@@ -39,9 +39,6 @@ The SDK owns each support implementation. Copies under `<language>/` replace the
 corresponding SDK files during validation. Keep each copy identical to its SDK
 implementation and include support changes in the associated SDK PR.
 
-Tests under `python/tests/` run against regenerated bindings in the SDK
-checkout. They cover generator behavior that needs the SDK runtime.
-
 Submodules under `repos/` pin the SDK baselines used in CI.
 
 | SDK        | Dependencies                                                                                                                                                                                                                          |

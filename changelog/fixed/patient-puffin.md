@@ -1,1 +1,1 @@
-Keep Python client polling cancellable when reads return without suspending.
+Correct Python poll iterator documentation for continuation and resume.

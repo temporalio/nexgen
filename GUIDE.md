@@ -2897,8 +2897,7 @@ type or transform expression refers to an otherwise-unavailable module.
 Generates an `iter_<name>` async iterator on the client extension. The iterator
 sends the request, yields the response, and calls
 `<support-helper>(request, response)` for the next request. The helper is a sync
-function in the `--support-package`. It returns `None` to stop. When it returns
-a next request, the client yields to `asyncio` before sending that request.
+function in the `--support-package`. It returns `None` to stop.
 
 A resource method `<method>` that binds the operation gets these methods
 instead. The short name is the iterator that callers should use first:
