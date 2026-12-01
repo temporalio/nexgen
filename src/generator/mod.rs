@@ -1092,7 +1092,7 @@ interface stream-service {
     /// @nexus.omit
     ref: placeholder,
     /// @nexus.omit
-    from-offset: placeholder,
+    after-offset: placeholder,
     max-records: option<s32>,
     /// @nexus.omit
     wait: placeholder,

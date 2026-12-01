@@ -557,7 +557,7 @@ namespace Temporalio.Workflows
     {
         public StreamStatus? Status { get; init; }
         /// <summary>
-        /// The newest offset. A read from it gives only later Records. Empty with none.
+        /// The newest Record's offset. Read after it for later Records. Empty with none.
         /// </summary>
         public byte[]? LastOffset { get; init; }
 
@@ -817,7 +817,7 @@ namespace Temporalio.Workflows
         /// <summary>
         /// Read after this offset. Empty means from the beginning.
         /// </summary>
-        public byte[]? FromOffset { get; init; }
+        public byte[]? AfterOffset { get; init; }
         /// <summary>
         /// The maximum number of Records in one page.
         /// </summary>
@@ -835,7 +835,7 @@ namespace Temporalio.Workflows
         {
             return new ReadRecordsRequest<TBody>(StreamRef<TBody>.FromTransferType(wire.Ref))
             {
-                FromOffset = wire.FromOffset.ToByteArray(),
+                AfterOffset = wire.AfterOffset.ToByteArray(),
                 MaxRecords = wire.MaxRecords == 0 ? null : wire.MaxRecords,
                 MaxBytes = wire.MaxBytes == 0 ? null : wire.MaxBytes,
                 Wait = wire.Wait == null ? null : Temporalio.Nexus.SystemNexus.ProtoExtensions.FromDurationProto(wire.Wait),
@@ -846,9 +846,9 @@ namespace Temporalio.Workflows
         {
             var proto = new Temporalio.Api.StreamService.V1.ReadRecordsRequest();
             proto.Ref = (Temporalio.Api.Stream.V1.StreamRef)Ref.ToTransferType();
-            if (FromOffset is { } fromOffset)
+            if (AfterOffset is { } afterOffset)
             {
-                proto.FromOffset = Google.Protobuf.ByteString.CopyFrom(fromOffset);
+                proto.AfterOffset = Google.Protobuf.ByteString.CopyFrom(afterOffset);
             }
             if (MaxRecords is { } maxRecords)
             {
@@ -895,11 +895,10 @@ namespace Temporalio.Workflows
             Done = done;
         }
 
-        public IReadOnlyList<StreamRecord<TBody>> Records { get; init; }
         /// <summary>
-        /// Where the next read goes on. It is never before the last Record in this page.
+        /// Resume after the last Record. An empty page keeps the request offset.
         /// </summary>
-        public byte[]? LastOffset { get; init; }
+        public IReadOnlyList<StreamRecord<TBody>> Records { get; init; }
         /// <summary>
         /// True when the Stream is closed and this page has its last Record.
         /// </summary>
@@ -907,20 +906,13 @@ namespace Temporalio.Workflows
 
         internal static ReadRecordsResponse<TBody> FromTransferType(Temporalio.Api.StreamService.V1.ReadRecordsResponse wire)
         {
-            return new ReadRecordsResponse<TBody>(System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Select(wire.Records, item => StreamRecord<TBody>.FromTransferType(item))), wire.Done)
-            {
-                LastOffset = wire.LastOffset.ToByteArray(),
-            };
+            return new ReadRecordsResponse<TBody>(System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Select(wire.Records, item => StreamRecord<TBody>.FromTransferType(item))), wire.Done);
         }
 
         internal Temporalio.Api.StreamService.V1.ReadRecordsResponse ToTransferType()
         {
             var proto = new Temporalio.Api.StreamService.V1.ReadRecordsResponse();
             proto.Records.Add(System.Linq.Enumerable.Select(Records, item => (Temporalio.Api.Stream.V1.StreamRecord)item.ToTransferType()));
-            if (LastOffset is { } lastOffset)
-            {
-                proto.LastOffset = Google.Protobuf.ByteString.CopyFrom(lastOffset);
-            }
             proto.Done = Done;
             return proto;
         }

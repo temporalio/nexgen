@@ -1117,11 +1117,10 @@ export function createCloseStreamRequestTransferTypeConverter<BodyT>(
   };
 }
 export interface ReadRecordsResponse<BodyT> {
-  records: StreamRecord<BodyT>[];
   /**
-   * Where the next read goes on. It is never before the last Record in this page.
+   * Resume after the last Record. An empty page keeps the request offset.
    */
-  lastOffset?: Uint8Array;
+  records: StreamRecord<BodyT>[];
   /**
    * True when the Stream is closed and this page has its last Record.
    */
@@ -1142,7 +1141,6 @@ function readRecordsResponseFromProto<BodyT>(
       "ReadRecordsResponse",
       "records",
     ),
-    lastOffset: proto.lastOffset ?? undefined,
     done: requiredField(proto.done ?? false, "ReadRecordsResponse", "done"),
   };
 }
@@ -1161,7 +1159,6 @@ function readRecordsResponseToProto<BodyT>(
       "ReadRecordsResponse",
       "records",
     ),
-    lastOffset: model.lastOffset,
     done: requiredField(model.done, "ReadRecordsResponse", "done"),
   };
 }
@@ -1278,7 +1275,7 @@ export interface ReadRecordsRequest<BodyT> {
   /**
    * Read after this offset. Empty means from the beginning.
    */
-  fromOffset?: Uint8Array;
+  afterOffset?: Uint8Array;
   /**
    * The maximum number of Records in one page.
    */
@@ -1303,7 +1300,7 @@ function readRecordsRequestFromProto<BodyT>(
     ref: streamRefFromProto(requiredField(proto.ref, "ReadRecordsRequest", "ref"), {
       bodyT: typeInfo.bodyT,
     }),
-    fromOffset: proto.fromOffset ?? undefined,
+    afterOffset: proto.afterOffset ?? undefined,
     maxRecords: proto.maxRecords ?? undefined,
     maxBytes: proto.maxBytes ?? undefined,
     wait: proto.wait == null ? undefined : support.durationFromProto(proto.wait),
@@ -1320,7 +1317,7 @@ function readRecordsRequestToProto<BodyT>(
     ref: streamRefToProto(requiredField(model.ref, "ReadRecordsRequest", "ref"), {
       bodyT: typeInfo.bodyT,
     }),
-    fromOffset: model.fromOffset,
+    afterOffset: model.afterOffset,
     maxRecords: model.maxRecords,
     maxBytes: model.maxBytes,
     wait: model.wait == null ? undefined : support.durationToProto(model.wait),
@@ -1361,7 +1358,7 @@ export function createReadRecordsRequestTransferTypeConverter<BodyT>(
 export interface DescribeStreamResponse {
   status?: StreamStatus;
   /**
-   * The newest offset. A read from it gives only later Records. Empty with none.
+   * The newest Record's offset. Read after it for later Records. Empty with none.
    */
   lastOffset?: Uint8Array;
 }

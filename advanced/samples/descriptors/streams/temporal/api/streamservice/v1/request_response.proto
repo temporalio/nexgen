@@ -101,8 +101,8 @@ message ReadRecordsRequest {
     // past the newest one fails with `OFFSET_TOO_HIGH`. To read only new Records, a caller gets
     // `last_offset` from a describe and reads after it.
     // (-- api-linter: core::0140::prepositions=disabled
-    //     aip.dev/not-precedent: "from" marks the start of a range of offsets. --)
-    bytes from_offset = 2;
+    //     aip.dev/not-precedent: "after" marks an exclusive read boundary. --)
+    bytes after_offset = 2;
     // The maximum number of Records in one page. Zero means no limit.
     int32 max_records = 3;
     // The maximum total size of the Records in one page, in bytes. A caller sets it so that a
@@ -118,12 +118,8 @@ message ReadRecordsRequest {
 // Experimental. Might change in the future.
 // One page of a read.
 message ReadRecordsResponse {
+    // Resume after the last Record. An empty page leaves the request's `after_offset` unchanged.
     repeated temporal.api.stream.v1.StreamRecord records = 1;
-    // The last position that the read covered. The next read passes it as `from_offset`. Every
-    // Store can give it, as the offset of the last Record in this page, or as the `from_offset`
-    // of the request for an empty page. A Store can also give a later offset that skips only
-    // entries of its own that aren't Records, so the next read doesn't scan them again.
-    bytes last_offset = 2;
     // True when the Stream is closed and this page has its last Record. A read has no other sign
     // of a close, because a close stores no Record. A read of a closed Stream with no Record left
     // returns immediately with `done`.
@@ -142,7 +138,7 @@ message DescribeStreamRequest {
 // of one Stream.
 message DescribeStreamResponse {
     temporal.api.enums.v1.StreamStatus status = 1;
-    // The offset of the newest Record, or an offset after it that skips no Record. A read from it
-    // returns only the Records that come later. It's empty when the Stream has no Record.
+    // The offset of the newest Record. A read after it returns only later Records.
+    // Empty when the Stream has no Record.
     bytes last_offset = 2;
 }
