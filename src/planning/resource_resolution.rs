@@ -175,6 +175,10 @@ pub enum ResolvedResourceBindingSource {
     ResultField {
         field_name: String,
         proto_field_name: String,
+        /// Whether the response field has proto presence. A scalar, repeated, or map field
+        /// without it always reads as a value, so the result model field is required and its
+        /// zero or empty value is a real value.
+        wire_has_presence: bool,
     },
 }
 
@@ -716,6 +720,11 @@ fn bind_resource_return_field(
         find_visible_message_field(spec, descriptors, output_message_name, field_name)?
     {
         return Ok(ResolvedResourceBindingSource::ResultField {
+            wire_has_presence: descriptors
+                .message(output_message_name)
+                .is_none_or(|message| {
+                    super::proto::message_field_has_presence(message, &field.proto_name)
+                }),
             field_name: field.api_name,
             proto_field_name: field.proto_name,
         });
@@ -1283,7 +1292,7 @@ mod tests {
 
     use super::{
         BTreeMap, BTreeSet, GenerationTarget, RequestPlan, RequestPlanSource,
-        ResolvedResourceMethodBinding, resolve_service_resources,
+        ResolvedResourceBindingSource, ResolvedResourceMethodBinding, resolve_service_resources,
     };
 
     fn descriptors() -> DescriptorIndex {
@@ -1537,6 +1546,61 @@ interface workflow-service {
                 panic!("restart-workflow should bind to RestartWorkflow");
             }
         }
+    }
+
+    #[test]
+    fn a_resource_field_from_a_response_field_without_presence_records_no_presence() {
+        let wit = r#"
+package temporal:nexus@1.0.0;
+
+world system {
+  export workflow-service;
+}
+
+/// @nexus.endpoint "__temporal_system"
+interface workflow-service {
+  use nexus:temporal-types/model@1.0.0.{task-queue, workflow-function};
+
+  resource started-workflow {
+    constructor(namespace: string, run-id: option<string>, started: option<bool>);
+  }
+
+  /// @nexus.proto "temporal.api.workflowservice.v1.StartWorkflowExecutionRequest"
+  record start-workflow-request {
+    /// @nexus.proto-field "workflow_type"
+    workflow: workflow-function,
+    workflow-id: string,
+    task-queue: task-queue,
+    namespace: option<string>,
+  }
+
+  /// @nexus.proto "temporal.api.workflowservice.v1.StartWorkflowExecutionResponse"
+  type start-workflow-result = own<started-workflow>;
+
+  start-workflow: func(request: start-workflow-request) -> start-workflow-result;
+}
+"#;
+        let spec = parse(Language::Python, wit);
+        let resolved = resolve_service_resources(
+            &spec,
+            &spec.services[0],
+            &descriptors(),
+            &[GenerationTarget::Workflow],
+        )
+        .unwrap();
+        let resource_return = resolved.operation_returns.values().next().unwrap();
+
+        let result_fields = resource_return
+            .bindings
+            .iter()
+            .filter_map(|binding| match &binding.source {
+                ResolvedResourceBindingSource::ResultField {
+                    wire_has_presence, ..
+                } => Some((binding.field_name.as_str(), *wire_has_presence)),
+                ResolvedResourceBindingSource::RequestField { .. } => None,
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(result_fields, [("run-id", false), ("started", false)]);
     }
 
     #[test]

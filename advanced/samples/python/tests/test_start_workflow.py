@@ -37,8 +37,9 @@ CANCEL_WORKFLOW_OPERATION = CANCEL_WORKFLOW_OPERATION_INFO.operation
 
 @service_handler(service=start_workflow_services.StartWorkflowService)
 class StartWorkflowServiceHandler:
-    def __init__(self) -> None:
+    def __init__(self, started: bool = True) -> None:
         self.calls: list[tuple[str, object]] = []
+        self.started: bool = started
 
     @sync_operation
     async def start_workflow(
@@ -86,7 +87,7 @@ class StartWorkflowServiceHandler:
         _ctx: StartOperationContext,
         _input: start_workflow_models.CancelWorkflowRequest,
     ) -> start_workflow_models.SignalResultResponse:
-        return start_workflow_models.SignalResultResponse(started=True)
+        return start_workflow_models.SignalResultResponse(started=self.started)
 
 
 @workflow.defn
@@ -123,6 +124,18 @@ class StartWorkflowCallerWorkflow:
             handle.run_id,
             restarted_handle.run_id,
         )
+
+
+@workflow.defn
+class SignalWithStartCallerWorkflow:
+    @workflow.run
+    async def run(self) -> bool | None:
+        result = await start_workflow.signal_with_start(
+            workflow_execution=start_workflow_models.WorkflowExecution(
+                workflow_id="workflow-id"
+            ),
+        )
+        return result.started
 
 
 def test_generated_metadata() -> None:
@@ -245,3 +258,30 @@ async def test_start_workflow_returns_wrapper_handle(
         result_error.value.args[0]
         == "started-workflow.get_result is not yet implemented"
     )
+
+
+@pytest.mark.parametrize("started", [True, False])
+async def test_signal_with_start_reports_started(
+    env: WorkflowEnvironment,
+    started: bool,
+) -> None:
+    task_queue = str(uuid.uuid4())
+
+    async with Worker(
+        env.client,
+        task_queue=task_queue,
+        workflows=[SignalWithStartCallerWorkflow],
+        nexus_service_handlers=[StartWorkflowServiceHandler(started=started)],
+        workflow_runner=UnsandboxedWorkflowRunner(),
+    ):
+        endpoint = await env.create_nexus_endpoint("temporal-system", task_queue)
+        try:
+            result = await env.client.execute_workflow(
+                SignalWithStartCallerWorkflow.run,
+                id=str(uuid.uuid4()),
+                task_queue=task_queue,
+            )
+        finally:
+            await env.delete_nexus_endpoint(endpoint)
+
+    assert result is started

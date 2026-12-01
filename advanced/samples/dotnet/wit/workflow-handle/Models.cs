@@ -74,23 +74,25 @@ namespace Temporalio.Workflows
     [GeneratedCode("nexgen", null)]
     public record StartWorkflowResult
     {
-        public string? RunId { get; init; }
+        /// <summary>
+        /// Initializes a new instance of the <see cref="StartWorkflowResult"/> class.
+        /// </summary>
+        public StartWorkflowResult(string runId)
+        {
+            RunId = runId;
+        }
+
+        public string RunId { get; init; }
 
         internal static StartWorkflowResult FromTransferType(Temporalio.Api.WorkflowService.V1.StartWorkflowExecutionResponse wire)
         {
-            return new StartWorkflowResult()
-            {
-                RunId = string.IsNullOrEmpty(wire.RunId) ? null : wire.RunId,
-            };
+            return new StartWorkflowResult(wire.RunId);
         }
 
         internal Temporalio.Api.WorkflowService.V1.StartWorkflowExecutionResponse ToTransferType()
         {
             var proto = new Temporalio.Api.WorkflowService.V1.StartWorkflowExecutionResponse();
-            if (RunId is { } runId)
-            {
-                proto.RunId = runId;
-            }
+            proto.RunId = RunId;
             return proto;
         }
 

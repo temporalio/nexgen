@@ -120,7 +120,7 @@ async def _restart_workflow(
     return StartedWorkflow(
         namespace=request.namespace,
         workflow_id=request.workflow_id,
-        run_id=result.run_id or None,
+        run_id=result.run_id,
     )
 
 

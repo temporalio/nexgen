@@ -51,6 +51,6 @@ export async function _restartWorkflow(
   return new StartedWorkflow(
     requiredField(request.namespace, "resource", "namespace"),
     request.workflowId,
-    result.runId ?? undefined,
+    result.runId,
   );
 }

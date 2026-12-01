@@ -8986,8 +8986,8 @@ fn python_request_model_name(api_plan: &PlannedSpec, message_name: &str) -> Stri
         .unwrap_or_else(|| message_model_name(message_name))
 }
 
-/// A response model field is always optional, so a required resource field that the response
-/// fills in is checked before the resource is built.
+/// A response model field with proto presence is optional, so a required resource field that
+/// it fills in is checked before the resource is built.
 fn render_resource_return_guards(
     output: &mut String,
     indent: &str,
@@ -8996,12 +8996,14 @@ fn render_resource_return_guards(
 ) {
     for binding in &resource_return.bindings {
         let ResolvedResourceBindingSource::ResultField {
-            proto_field_name, ..
+            proto_field_name,
+            wire_has_presence,
+            ..
         } = &binding.source
         else {
             continue;
         };
-        if binding.optional {
+        if binding.optional || !wire_has_presence {
             continue;
         }
         output.push_str(indent);
@@ -9039,10 +9041,12 @@ fn resource_return_binding_expr_python(binding: &PlannedOperationResourceFieldBi
             }
         }
         ResolvedResourceBindingSource::ResultField {
-            proto_field_name, ..
+            proto_field_name,
+            wire_has_presence,
+            ..
         } => {
             let expr = format!("result.{proto_field_name}");
-            if binding.optional {
+            if binding.optional && *wire_has_presence {
                 format!("{expr} or None")
             } else {
                 expr

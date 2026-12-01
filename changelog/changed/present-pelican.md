@@ -1,0 +1,1 @@
+The result model of an operation that returns a resource makes a proto response field without presence required, so its constructor takes the field, and Python and TypeScript reject an empty required string.

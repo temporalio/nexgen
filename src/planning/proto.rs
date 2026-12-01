@@ -122,6 +122,11 @@ pub(crate) fn relative_descriptor_name(full_name: &str, package: &str) -> String
     }
 }
 
+pub(super) fn message_field_has_presence(message: &MessageMetadata, field_name: &str) -> bool {
+    descriptor_field_by_name(message, field_name)
+        .is_none_or(|field| field_has_presence(field, field_type(field)))
+}
+
 fn field_has_presence(field: &FieldDescriptorProto, field_type: Option<Type>) -> bool {
     field_label(field) != Some(Label::Repeated)
         && (matches!(field_type, Some(Type::Message))

@@ -16,14 +16,18 @@ function requiredField<T>(
 }
 
 export interface StartWorkflowResult {
-  runId?: string;
+  runId: string;
 }
 
 function startWorkflowResultFromProto(
   proto: temporal.api.workflowservice.v1.IStartWorkflowExecutionResponse,
 ): StartWorkflowResult {
   return {
-    runId: proto.runId ?? undefined,
+    runId: requiredField(
+      proto.runId === "" ? undefined : proto.runId,
+      "StartWorkflowResult",
+      "runId",
+    ),
   };
 }
 
@@ -31,7 +35,7 @@ function startWorkflowResultToProto(
   model: StartWorkflowResult,
 ): temporal.api.workflowservice.v1.IStartWorkflowExecutionResponse {
   return {
-    runId: model.runId,
+    runId: requiredField(model.runId, "StartWorkflowResult", "runId"),
   };
 }
 

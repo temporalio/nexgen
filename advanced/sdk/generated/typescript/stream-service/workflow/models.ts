@@ -48,7 +48,7 @@ export type ProducerKind =
 
 export interface CreateStreamResult<BodyT> {
   ref?: StreamRef<BodyT>;
-  created?: boolean;
+  created: boolean;
 }
 
 function createStreamResultFromProto<BodyT>(
@@ -62,7 +62,7 @@ function createStreamResultFromProto<BodyT>(
       proto.ref == null
         ? undefined
         : streamRefFromProto(proto.ref, { bodyT: typeInfo.bodyT }),
-    created: proto.created ?? undefined,
+    created: requiredField(proto.created ?? false, "CreateStreamResult", "created"),
   };
 }
 
@@ -77,7 +77,7 @@ function createStreamResultToProto<BodyT>(
       model.ref == null
         ? undefined
         : streamRefToProto(model.ref, { bodyT: typeInfo.bodyT }),
-    created: model.created,
+    created: requiredField(model.created, "CreateStreamResult", "created"),
   };
 }
 

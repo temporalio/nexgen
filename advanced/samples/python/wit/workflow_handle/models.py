@@ -85,7 +85,7 @@ temporalio.converter.transfer_type_convertible(
 
 @dataclasses.dataclass(slots=True)
 class StartWorkflowResult:
-    run_id: str | None = None
+    run_id: str
 
 
 class _StartWorkflowResultTransferTypeConverter(
@@ -107,8 +107,11 @@ class _StartWorkflowResultTransferTypeConverter(
         value: temporalio.api.workflowservice.v1.request_response_pb2.StartWorkflowExecutionResponse,
         type_hint: type[StartWorkflowResult],
     ) -> StartWorkflowResult:
+        if not value.run_id:
+            raise ValueError("missing required field StartWorkflowResult.run_id")
+        run_id = value.run_id
         return StartWorkflowResult(
-            run_id=value.run_id if bool(value.run_id) else None,
+            run_id=run_id,
         )
 
     @typing_extensions.override
@@ -117,8 +120,7 @@ class _StartWorkflowResultTransferTypeConverter(
         value: StartWorkflowResult,
     ) -> temporalio.api.workflowservice.v1.request_response_pb2.StartWorkflowExecutionResponse:
         message = temporalio.api.workflowservice.v1.request_response_pb2.StartWorkflowExecutionResponse()
-        if value.run_id is not None:
-            message.run_id = value.run_id
+        message.run_id = value.run_id
         return message
 
 
