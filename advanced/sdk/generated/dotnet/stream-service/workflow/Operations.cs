@@ -91,7 +91,7 @@ namespace Temporalio.Workflows
         /// <summary>
         /// Read after this offset. Empty means from the beginning.
         /// </summary>
-        public byte[]? AfterOffset { get; set; }
+        public byte[]? FromOffset { get; set; }
         /// <summary>
         /// The maximum number of Records in one page.
         /// </summary>
@@ -211,7 +211,7 @@ namespace Temporalio.Workflows
         {
             var request = new ReadRecordsRequest<TBody>(options.Ref)
             {
-                AfterOffset = options.AfterOffset,
+                FromOffset = options.FromOffset,
                 MaxRecords = options.MaxRecords,
                 MaxBytes = options.MaxBytes,
                 Wait = options.Wait,

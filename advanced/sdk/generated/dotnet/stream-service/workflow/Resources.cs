@@ -39,9 +39,9 @@ namespace Temporalio.Workflows
         }
 
         [GeneratedCode("nexgen", null)]
-        public Task<ReadRecordsResponse<TBody>> ReadAsync(byte[]? afterOffset, int? maxRecords, System.TimeSpan? wait, long? maxBytes)
+        public Task<ReadRecordsResponse<TBody>> ReadAsync(byte[]? fromOffset, int? maxRecords, System.TimeSpan? wait, long? maxBytes)
         {
-            var request = new ReadRecordsOptions<TBody>(Ref) { AfterOffset = afterOffset, MaxRecords = maxRecords, MaxBytes = maxBytes, Wait = wait };
+            var request = new ReadRecordsOptions<TBody>(Ref) { FromOffset = fromOffset, MaxRecords = maxRecords, MaxBytes = maxBytes, Wait = wait };
             return Operations.ReadRecordsAsync<TBody>(request);
         }
 

@@ -1,1 +1,1 @@
-Python client polls yield to `asyncio` before requesting the next page.
+Keep Python client polling cancellable when reads return without suspending.

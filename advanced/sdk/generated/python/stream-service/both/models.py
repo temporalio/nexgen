@@ -1167,7 +1167,7 @@ class ReadRecordsRequest(typing.Generic[BodyT]):
     """Read Records after an offset."""
 
     ref: StreamRef[BodyT]
-    after_offset: bytes | None = None
+    from_offset: bytes | None = None
     max_records: int | None = None
     max_bytes: int | None = None
     wait: datetime.timedelta | None = None
@@ -1201,7 +1201,7 @@ class _ReadRecordsRequestTransferTypeConverter(
         )
         return ReadRecordsRequest(
             ref=ref,
-            after_offset=value.after_offset if bool(value.after_offset) else None,
+            from_offset=value.from_offset if bool(value.from_offset) else None,
             max_records=value.max_records if value.max_records != 0 else None,
             max_bytes=value.max_bytes if value.max_bytes != 0 else None,
             wait=_support.duration_from_proto(value.wait)
@@ -1220,8 +1220,8 @@ class _ReadRecordsRequestTransferTypeConverter(
         message.ref.CopyFrom(
             _StreamRefTransferTypeConverter().to_transfer_type(value.ref)
         )
-        if value.after_offset is not None:
-            message.after_offset = value.after_offset
+        if value.from_offset is not None:
+            message.from_offset = value.from_offset
         if value.max_records is not None:
             message.max_records = value.max_records
         if value.max_bytes is not None:
@@ -1236,9 +1236,10 @@ temporalio.converter.transfer_type_convertible(
 )(ReadRecordsRequest)  # pyright: ignore[reportUnusedCallResult]
 
 
-@dataclasses.dataclass(slots=True)
+@dataclasses.dataclass(slots=True, kw_only=True)
 class ReadRecordsResponse(typing.Generic[BodyT]):
     records: list[StreamRecord[BodyT]]
+    last_offset: bytes | None = None
     done: bool
 
 
@@ -1272,6 +1273,7 @@ class _ReadRecordsResponseTransferTypeConverter(
         done = value.done
         return ReadRecordsResponse(
             records=records,
+            last_offset=value.last_offset if bool(value.last_offset) else None,
             done=done,
         )
 
@@ -1288,6 +1290,8 @@ class _ReadRecordsResponseTransferTypeConverter(
             item.CopyFrom(
                 _StreamRecordTransferTypeConverter().to_transfer_type(element)
             )
+        if value.last_offset is not None:
+            message.last_offset = value.last_offset
         message.done = value.done
         return message
 
