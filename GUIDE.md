@@ -349,8 +349,12 @@ second, generic System Nexus or ordinary Nexus interceptor chain.
 
 Python terminal implementations provide `_schedule_system_nexus_operation`. .NET
 integrations provide `WorkflowInstance.ScheduleSystemNexusOperationAsync` for
-generated terminal methods to call directly. TypeScript integrations pass a
-direct scheduling callback to `dispatchSystemNexusSpecificInterceptors`.
+generated terminal methods to call directly, with a result type parameter and
+three arguments: the service name, operation name, and request object. The SDK
+owns the conversion from these arguments to its internal scheduling input;
+generated code does not construct an SDK scheduling-input or
+operation-definition type. TypeScript integrations pass a direct scheduling
+callback to `dispatchSystemNexusSpecificInterceptors`.
 
 Dispatch rejects services and operations outside the generated bindings. .NET
 also rejects operations with generic request or response models because their

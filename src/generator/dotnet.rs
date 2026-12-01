@@ -2799,17 +2799,11 @@ impl<'a> ApiPlanner<'a> {
                 output.push_str(&request_type);
                 output.push_str(" request) => instance.ScheduleSystemNexusOperationAsync<");
                 output.push_str(&response_type);
-                output.push_str(">(new(\n                Service: ");
+                output.push_str(">(\n                ");
                 output.push_str(&csharp_string_literal(&service.wire_name));
-                output.push_str(",\n                Operation: new(\n                    ");
+                output.push_str(",\n                ");
                 output.push_str(&csharp_string_literal(&operation.wire_name));
-                output.push_str(",\n                    typeof(");
-                output.push_str(&request_type);
-                output.push_str("),\n                    typeof(");
-                output.push_str(&response_type);
-                output.push_str(
-                    ")),\n                Arg: request,\n                Headers: null));\n\n",
-                );
+                output.push_str(",\n                request);\n\n");
             }
         }
         output.push_str("        }\n    }\n}\n");
