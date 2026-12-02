@@ -173,9 +173,10 @@ generated files are preserved.
 The repository's workflow-service and stream-service fixtures use the actual SDK
 package paths and support code, not standalone sample adaptations. Their WIT and
 companion support changes live under [`advanced/sdk/`](advanced/sdk/README.md).
-Run `cargo validate sdk-go`, `sdk-python`, `sdk-typescript`, or `sdk-dotnet` to
-regenerate inside an SDK checkout and execute native workflow-service tests.
-Python also regenerates and tests the stream client and workflow APIs.
+Run `cargo validate sdk-go`, `sdk-python`, `sdk-typescript`, `sdk-dotnet`, or
+`sdk-java` to regenerate inside an SDK checkout and execute native
+workflow-service tests. Python also regenerates and tests the stream client and
+workflow APIs.
 
 With `--system-nexus`, Go bindings use SDK `internal` APIs and prefix
 package-level declarations with `SystemNexus_` (exported) or `systemnexus_`
@@ -2855,12 +2856,20 @@ The referenced helper must be available from the package specified by
 `@nexus.storage-target python="<support-helper>"`
 
 Supplies a support helper that identifies the destination workflow for external
-storage routing. Supported by Python, TypeScript, Go, and .NET. The generated
-operation registry exposes the helper as `storage_target` in Python and
-`StorageTarget` / `storageTarget` in the other languages. It receives the actual
-generated request model and returns the SDK's storage target identity:
+storage routing. Supported by Python, TypeScript, Go, .NET, and Java. The
+generated operation registry exposes the helper as `storage_target` in Python
+and `StorageTarget` / `storageTarget` in the other languages. It receives the
+actual generated request model and returns the SDK's storage target identity:
 `StorageDriverWorkflowInfo` in Python and Go, `StorageDriverTargetInfo` in
 TypeScript, or `IStorageDriverTargetInfo` in .NET.
+
+Java emits `SystemNexusOperations.storageTarget(service, operation, request)`,
+returning `StorageDriverTargetInfo`. For protobuf-backed requests, the helper
+receives the protobuf request rather than decoding its embedded user payloads
+into the native model. The Java SDK calls it on the system request envelope
+before offloading nested payloads. The helper can return a
+`StorageDriverWorkflowInfo` containing the destination namespace, workflow ID,
+and workflow type, with a null run ID for signal-with-start.
 
 Use this alongside `@nexus.serialization-context` when embedded user payloads
 are sent to another workflow. The SDK preserves the storing client or worker
@@ -3162,6 +3171,12 @@ the latter names a user-owned Java class containing conversion and context
 helpers. `--targets workflow` emits operation wrappers and resource methods, and
 `--system-nexus` additionally emits interceptor hooks, context acquisition, and
 an operation-root manifest for SDK payload visitor generation.
+
+The workflow-service fixture and its SDK-owned support live under
+`advanced/sdk/`, with Java snapshots in
+`advanced/sdk/generated/java/workflow-service/workflow/`. Validate its public
+API and runtime behavior inside the SDK with `cargo validate sdk-java`;
+standalone Java samples cover general model and generator behavior instead.
 
 Set `@nexus.operations-class java="WorkflowOperations"` on an interface to emit
 an abstract operations class with a protected constructor. An SDK facade can

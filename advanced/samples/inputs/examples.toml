@@ -38,6 +38,11 @@ targets = ["workflow"]
 [function-execution]
 targets = ["workflow"]
 
+[multi-operation-service]
+languages = ["java"]
+targets = ["workflow"]
+system_nexus = true
+
 [user-service]
 targets = ["workflow"]
 

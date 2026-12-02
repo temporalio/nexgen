@@ -1,5 +1,5 @@
 [workflow-service]
-languages = ["dotnet", "go", "python", "typescript"]
+languages = ["dotnet", "go", "python", "typescript", "java"]
 targets = ["workflow"]
 system_nexus = true
 descriptors = "temporal"

@@ -41,4 +41,9 @@ public final class SystemNexusOperations {
       String service, String operation, Object request) {
     return null;
   }
+
+  public static io.temporal.payload.storage.StorageDriverTargetInfo storageTarget(
+      String service, String operation, Object request) {
+    return null;
+  }
 }

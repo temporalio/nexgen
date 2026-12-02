@@ -27,6 +27,7 @@ pub enum ValidationLanguage {
     SdkPython,
     SdkTypescript,
     SdkDotnet,
+    SdkJava,
 }
 
 pub struct ValidateRequest {
@@ -66,6 +67,7 @@ pub fn validate(request: &ValidateRequest) -> Result<()> {
             ValidationLanguage::SdkPython => validate_sdk(&repo_root, "python", &mut log),
             ValidationLanguage::SdkTypescript => validate_sdk(&repo_root, "typescript", &mut log),
             ValidationLanguage::SdkDotnet => validate_sdk(&repo_root, "dotnet", &mut log),
+            ValidationLanguage::SdkJava => validate_sdk(&repo_root, "java", &mut log),
         };
         let result = result.and_then(|()| {
             if !matches!(
@@ -77,6 +79,7 @@ pub fn validate(request: &ValidateRequest) -> Result<()> {
                     | ValidationLanguage::SdkPython
                     | ValidationLanguage::SdkTypescript
                     | ValidationLanguage::SdkDotnet
+                    | ValidationLanguage::SdkJava
             ) {
                 validate_generated_code(&repo_root, language, &mut log)?;
             }
@@ -129,6 +132,7 @@ impl ValidationLanguage {
             Self::SdkPython => "Python SDK",
             Self::SdkTypescript => "TypeScript SDK",
             Self::SdkDotnet => ".NET SDK",
+            Self::SdkJava => "Java SDK",
         }
     }
 
@@ -146,6 +150,7 @@ impl ValidationLanguage {
             Self::SdkPython => "sdk-python",
             Self::SdkTypescript => "sdk-typescript",
             Self::SdkDotnet => "sdk-dotnet",
+            Self::SdkJava => "sdk-java",
         }
     }
 }
@@ -511,6 +516,7 @@ mod tests {
             ValidationLanguage::SdkPython,
             ValidationLanguage::SdkTypescript,
             ValidationLanguage::SdkDotnet,
+            ValidationLanguage::SdkJava,
         ] {
             let stages = validation_languages(Some(language));
             assert_eq!(stages.len(), 1);

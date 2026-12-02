@@ -214,6 +214,7 @@ const CATALOG: &[Annotation] = {
                 Conflict::new("function", &[Field], Any),
                 Conflict::new("default", &[Field], Any),
                 Conflict::new("flatten-in-api", &[Field], Any),
+                Conflict::new("merge-from-function", &[Field], Any),
             ],
         },
         Annotation {
@@ -387,6 +388,7 @@ const CATALOG: &[Annotation] = {
             repeatable: false,
             languages: Some(&[Language::Java]),
             system_nexus: false,
+            conflicts: &[Conflict::new("omit", &[Field], Any)],
         },
         Annotation {
             name: "function",

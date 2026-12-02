@@ -2,7 +2,7 @@
 
 `workflow-service.wit` and `stream-service.wit` are SDK-native fixtures. Do not
 make them independently executable as samples. Validate their generated APIs and
-behavior inside the actual SDKs. Workflow-service tests run in all four SDKs;
+behavior inside the actual SDKs. Workflow-service tests run in all five SDKs;
 stream runtime tests run only in Python. .NET and TypeScript also have stream
 review snapshots.
 
@@ -15,6 +15,7 @@ cargo validate sdk-go --verbose
 cargo validate sdk-python --verbose
 cargo validate sdk-typescript --verbose
 cargo validate sdk-dotnet --verbose
+cargo validate sdk-java --verbose
 ```
 
 Each stage builds the current nexgen source with `advanced`, then generates and
@@ -91,6 +92,14 @@ released nexgen and API definitions. The
 [contributor guide](../../CONTRIBUTING.md#coordinating-sdk-changes) describes
 the SDK PR and release coordination process.
 
+Java's baseline is
+[SDK PR #3249](https://github.com/temporalio/sdk-java/pull/3249), stacked on
+[#3154](https://github.com/temporalio/sdk-java/pull/3154), including the
+generated terminal hooks and destination storage routing. Its support copy lives
+under `java/temporal-sdk/src/main/java/`. Java review snapshots use
+`generated/java/workflow-service/workflow/` to match the SDK's
+`io.temporal.workflow` package.
+
 Fresh submodule initialization checks out the recorded Git pointer. For an
 already initialized submodule, validation uses its checked-out committed `HEAD`
 without modifying it. To test a different baseline, fetch and check out the
@@ -106,6 +115,16 @@ that revision the shared baseline.
 | Python     | System Nexus and native stream suites                                  | Protobuf round trips, converters/codecs, destination storage routing, stream client/activity/workflow operations, stores, replay |
 | TypeScript | `packages/test/src/test-integration-system-nexus.cloud-unavailable.ts` | Generated public API, interceptor routing, target context, destination storage routing, replay                                   |
 | .NET       | System Nexus and concurrent destination-storage tests                  | Signal-with-start, target serialization context, codecs, replay, interceptor routing, destination storage routing                |
+
+Java regenerates through the SDK's `generateNexusSystemApi` Gradle task and runs
+the native Nexus workflow, converter, payload traversal, and external storage
+tests with the SDK's managed dev-server profile. Additional tests under
+`java/temporal-sdk/src/test/java/` compile typed overloads against the actual
+`Workflow` facade and verify annotations and generated storage-target dispatch.
+The concurrent-destination tests assert the storage selector's workflow ID,
+type, namespace, and absent run ID, alongside batch codecs and replay. Native
+reports remain in the SDK's `temporal-sdk/build/` and
+`temporal-serviceclient/build/` directories.
 
 Python selects `tests/nexus/test_temporal_system_nexus.py`,
 `tests/nexus/test_streams.py`, `tests/nexus/test_streams_with_worker.py`,

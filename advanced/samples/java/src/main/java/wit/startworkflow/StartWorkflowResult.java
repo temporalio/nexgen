@@ -31,7 +31,7 @@ public final class StartWorkflowResult {
   }
 
   public static final class Builder {
-    private String runId = null;
+    private String runId = "";
 
     private Builder() {}
 

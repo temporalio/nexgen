@@ -32,7 +32,7 @@ public final class SignalResultResponse {
   }
 
   public static final class Builder {
-    private Boolean started = null;
+    private Boolean started = false;
 
     private Builder() {}
 

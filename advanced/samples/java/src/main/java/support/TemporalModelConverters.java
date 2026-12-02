@@ -2,30 +2,21 @@ package support;
 
 import io.temporal.api.common.v1.*;
 import io.temporal.api.taskqueue.v1.TaskQueue;
-import io.temporal.common.CronSchedule;
-import io.temporal.common.MethodRetry;
 import io.temporal.common.RetryOptions;
 import io.temporal.common.VersioningOverride;
 import io.temporal.common.converter.DataConverter;
-import io.temporal.common.metadata.WorkflowMethodType;
 import io.temporal.internal.common.*;
 import io.temporal.internal.nexus.system.SystemNexusConverterContext;
-import io.temporal.internal.sync.ExternalWorkflowInvocationHandler;
-import io.temporal.payload.context.WorkflowSerializationContext;
-import io.temporal.workflow.Functions;
 import io.temporal.workflow.Workflow;
 import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.function.BiConsumer;
-import wit.workflowservice.SignalWithStartWorkflowRequest;
 
-/** User-owned conversion hooks consumed by the generated workflow service models. */
+/** User-owned conversion hooks consumed by the standalone model samples. */
 public final class TemporalModelConverters {
   private TemporalModelConverters() {}
 
-  /** Returns the user converter active during system Nexus transfer conversion. */
   public static DataConverter currentDataConverter() {
     return SystemNexusConverterContext.currentDataConverter();
   }
@@ -34,76 +25,9 @@ public final class TemporalModelConverters {
     return Workflow.getInfo().getNamespace();
   }
 
-  /** Workflow-side bindings encode arguments but do not decode unknown-arity payload sequences. */
   public static List<Object> payloadsFromProto(DataConverter converter, Payloads value) {
     throw new UnsupportedOperationException(
         "Decoding payload sequences is not implemented for workflow-side bindings");
-  }
-
-  /** Returns a handle bound to the execution reported by signal with start. */
-  public static io.temporal.workflow.ExternalWorkflowStub signalWithStartWorkflowHandle(
-      String workflowId, String runId) {
-    return Workflow.newUntypedExternalWorkflowStub(
-        WorkflowExecution.newBuilder()
-            .setWorkflowId(workflowId)
-            .setRunId(runId == null ? "" : runId)
-            .build());
-  }
-
-  /** Captures one typed workflow invocation without starting a child workflow. */
-  public static ExternalWorkflowInvocationHandler.ProbeResult captureWorkflowCall(
-      Object method, Functions.Proc invocation, BiConsumer<String, Object[]> result) {
-    ExternalWorkflowInvocationHandler.ProbeResult call =
-        ExternalWorkflowInvocationHandler.probe(invocation, WorkflowMethodType.WORKFLOW);
-    result.accept(call.getMetadata().getName(), call.getArguments());
-    return call;
-  }
-
-  /** Captures one typed signal invocation without sending a signal. */
-  public static void captureSignalCall(
-      Object method, Functions.Proc invocation, BiConsumer<String, Object[]> result) {
-    ExternalWorkflowInvocationHandler.ProbeResult call =
-        ExternalWorkflowInvocationHandler.probe(invocation, WorkflowMethodType.SIGNAL);
-    result.accept(call.getMetadata().getName(), call.getArguments());
-  }
-
-  /** Resolves a start operation's workflow ID from its bound workflow reference. */
-  public static String mergeWorkflowIdForStart(
-      ExternalWorkflowInvocationHandler.ProbeResult call, String explicit) {
-    WorkflowExecution execution = call.getStub().getExecution();
-    if (!execution.getRunId().isEmpty()) {
-      throw new IllegalArgumentException(
-          "Cannot start through a workflow reference bound to a run ID");
-    }
-    String id = execution.getWorkflowId();
-    if (id.isEmpty()) {
-      throw new IllegalArgumentException("Workflow reference must have a nonempty workflow ID");
-    }
-    if (explicit != null && !explicit.equals(id)) {
-      throw new IllegalArgumentException(
-          "Explicit workflow ID does not match the workflow reference");
-    }
-    return id;
-  }
-
-  /** Merges the original method annotation with explicit retry settings. */
-  public static RetryOptions mergeMethodRetry(
-      ExternalWorkflowInvocationHandler.ProbeResult call, RetryOptions explicit) {
-    return RetryOptions.merge(
-        call.getMetadata().getWorkflowMethod().getAnnotation(MethodRetry.class), explicit);
-  }
-
-  /** Explicit schedules, including an empty string, override the method annotation. */
-  public static String mergeCronSchedule(
-      ExternalWorkflowInvocationHandler.ProbeResult call, String explicit) {
-    CronSchedule annotation =
-        call.getMetadata().getWorkflowMethod().getAnnotation(CronSchedule.class);
-    return OptionsUtils.merge(annotation == null ? "" : annotation.value(), explicit, String.class);
-  }
-
-  public static WorkflowSerializationContext signalWithStartWorkflowSerializationContext(
-      SignalWithStartWorkflowRequest request) {
-    return new WorkflowSerializationContext(request.getNamespace(), request.getWorkflowId());
   }
 
   public static RuntimeException failureFromProto(
@@ -164,7 +88,6 @@ public final class TemporalModelConverters {
     return result;
   }
 
-  /** Copies wire-ready payloads; producer-specific encoding happens before model conversion. */
   public static Header headerToProto(DataConverter converter, Map<String, Payload> value) {
     return Header.newBuilder().putAllFields(value).build();
   }

@@ -12,35 +12,34 @@ import wit.typeshowcase.*;
 
 class WitRoundTripTest {
   @Test
-  void workflowArgumentSequencesEncodeButDoNotAdvertiseDecoding() {
-    wit.workflowservice.SignalWithStartWorkflowRequest request =
-        wit.workflowservice.SignalWithStartWorkflowRequest.newBuilder()
-            .setNamespace("namespace")
-            .setWorkflowId("target")
-            .setWorkflow("Target")
-            .setTaskQueue("queue")
-            .setSignal("signal")
-            .setArgs(Arrays.asList("first", null, "third"))
-            .build();
-    io.temporal.api.workflowservice.v1.SignalWithStartWorkflowExecutionRequest wire =
-        request.toProto(DefaultDataConverter.STANDARD_INSTANCE);
-    assertArrayEquals(
-        request.getArgs().toArray(),
-        DefaultDataConverter.STANDARD_INSTANCE.fromPayloads(
-            Optional.of(wire.getInput()),
-            new Class<?>[] {String.class, String.class, String.class},
-            new java.lang.reflect.Type[] {String.class, String.class, String.class}));
-    UnsupportedOperationException failure =
-        assertThrows(
-            UnsupportedOperationException.class,
-            () ->
-                wit.workflowservice.SignalWithStartWorkflowRequest.fromProto(
-                    wire,
-                    DefaultDataConverter.STANDARD_INSTANCE,
-                    wit.workflowservice.SignalWithStartWorkflowRequest.class));
+  void responseFieldsWithoutPresenceKeepTheirZeroValues() {
+    wit.startworkflow.SignalResultResponse response =
+        wit.startworkflow.SignalResultResponse.fromProto(
+            io.temporal.api.workflowservice.v1.SignalWithStartWorkflowExecutionResponse
+                .getDefaultInstance(),
+            DefaultDataConverter.STANDARD_INSTANCE,
+            wit.startworkflow.SignalResultResponse.class);
+    assertEquals(Boolean.FALSE, response.getStarted());
     assertEquals(
-        "Decoding payload sequences is not implemented for workflow-side bindings",
-        failure.getMessage());
+        Boolean.FALSE, wit.startworkflow.SignalResultResponse.newBuilder().build().getStarted());
+  }
+
+  @Test
+  void absentNotificationContextIsNotEncodedAsANullPayload() {
+    wit.notificationservice.OnCompleteRequest<String, Object> request =
+        wit.notificationservice.OnCompleteRequest.<String, Object>newBuilder()
+            .setResult(wit.notificationservice.OnCompleteRequestResult.success("done"))
+            .build();
+    io.temporal.api.notificationservice.v1.OnCompleteRequest wire =
+        request.toProto(DefaultDataConverter.STANDARD_INSTANCE);
+    assertFalse(wire.hasSourceContext());
+    assertNull(
+        wit.notificationservice.OnCompleteRequest.fromProto(
+                wire,
+                DefaultDataConverter.STANDARD_INSTANCE,
+                new TypeReference<
+                    wit.notificationservice.OnCompleteRequest<String, Object>>() {}.getType())
+            .getSourceContext());
   }
 
   @Test
@@ -136,18 +135,13 @@ class WitRoundTripTest {
 
   @Test
   void copyBuildersPreserveNestedFieldsWhenSettingFlattenedValues() {
-    wit.workflowservice.SignalWithStartWorkflowRequest original =
-        wit.workflowservice.SignalWithStartWorkflowRequest.newBuilder()
-            .setNamespace("namespace")
-            .setWorkflowId("original")
-            .setStaticSummary("summary")
-            .build();
-    wit.workflowservice.SignalWithStartWorkflowRequest copy =
-        original.toBuilder().setWorkflowId("copy").setStaticDetails("details").build();
-    assertEquals("original", original.getWorkflowId());
-    assertEquals("copy", copy.getWorkflowId());
-    assertEquals("summary", copy.getUserMetadata().getStaticSummary());
-    assertEquals("details", copy.getUserMetadata().getStaticDetails());
+    wit.defaults.Request original =
+        wit.defaults.Request.newBuilder().setAttempts(3).setSummary("summary").build();
+    wit.defaults.Request copy = original.toBuilder().setAttempts(4).setDetails("details").build();
+    assertEquals(Integer.valueOf(3), original.getAttempts());
+    assertEquals(Integer.valueOf(4), copy.getAttempts());
+    assertEquals("summary", copy.getMetadata().getSummary());
+    assertEquals("details", copy.getMetadata().getDetails());
   }
 
   @Test

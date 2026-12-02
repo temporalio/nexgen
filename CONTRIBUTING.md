@@ -66,14 +66,15 @@ also see command output in the terminal.
 ### SDK compatibility
 
 The SDK compatibility workflow regenerates System Nexus bindings and executes
-real workflow-service tests in the Go, Python, TypeScript, and .NET SDKs. Java
-is not included yet. Run the same checks locally:
+real workflow-service tests in the Go, Python, TypeScript, .NET, and Java SDKs.
+Run the same checks locally:
 
 ```sh
 cargo validate sdk-go --verbose
 cargo validate sdk-python --verbose
 cargo validate sdk-typescript --verbose
 cargo validate sdk-dotnet --verbose
+cargo validate sdk-java --verbose
 ```
 
 These stages are opt-in locally, not part of bare `cargo validate`: they

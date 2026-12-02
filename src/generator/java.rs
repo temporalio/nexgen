@@ -2036,6 +2036,20 @@ impl Context<'_> {
                 }
             }
         }
+        out.push_str("    return null;\n  }\n  public static io.temporal.payload.storage.StorageDriverTargetInfo storageTarget(String service, String operation, Object request) {\n");
+        for service in &self.spec.services {
+            for op in &service.operations {
+                if let (Some(helper), Some(input)) = (op.storage_target.value(), op.input.as_ref())
+                {
+                    let request_type = self
+                        .operation_input_record(op)
+                        .and_then(|model| model.data.proto.as_ref())
+                        .map(proto_name)
+                        .unwrap_or_else(|| self.ty(input));
+                    writeln!(out, "    if ({}.equals(service) && {}.equals(operation)) return {}(({}) request);", literal(&service.wire_name), literal(&op.wire_name), self.helper(helper), request_type).unwrap();
+                }
+            }
+        }
         out.push_str("    return null;\n  }\n}\n");
         out
     }

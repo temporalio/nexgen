@@ -783,6 +783,7 @@ fn sdk_snapshot_request(
         Language::Go => "go.temporal.io/sdk/internal",
         Language::Python => "temporalio.nexus.system._support",
         Language::TypeScript => "../support",
+        Language::Java => "io.temporal.internal.nexus.system.TemporalModelConverters",
         language => return Err(NexgenError::UnsupportedLanguage { language }.into()),
     };
     Ok(GenerateRequest {
@@ -804,9 +805,14 @@ fn sdk_snapshot_request(
         output_path: repo_root
             .join("advanced/sdk/generated")
             .join(language.as_str())
-            .join(output_id),
+            .join(output_id)
+            .join(if language == Language::Java {
+                "workflow"
+            } else {
+                ""
+            }),
         format: false,
-        java_package_name: None,
+        java_package_name: (language == Language::Java).then(|| "io.temporal.workflow".into()),
         ts_date_time_types: Default::default(),
         dotnet_namespace: None,
     })
@@ -1496,6 +1502,10 @@ targets = ["workflow", "client"]
             (Language::Go, "go.temporal.io/sdk/internal"),
             (Language::Python, "temporalio.nexus.system._support"),
             (Language::TypeScript, "../support"),
+            (
+                Language::Java,
+                "io.temporal.internal.nexus.system.TemporalModelConverters",
+            ),
         ] {
             let request = sdk_snapshot_request(
                 root,
@@ -1520,7 +1530,12 @@ targets = ["workflow", "client"]
                 request.output_path,
                 root.join("advanced/sdk/generated")
                     .join(language.as_str())
-                    .join("workflow-service"),
+                    .join("workflow-service")
+                    .join(if language == Language::Java {
+                        "workflow"
+                    } else {
+                        ""
+                    }),
             );
         }
         let (output_id, options) = config.examples["stream-service"]
@@ -1547,16 +1562,6 @@ targets = ["workflow", "client"]
         assert_eq!(
             stream.output_path,
             root.join("advanced/sdk/generated/python/stream-service/both"),
-        );
-        assert!(
-            sdk_snapshot_request(
-                root,
-                Language::Java,
-                "workflow-service",
-                Path::new("workflow-service"),
-                workflow,
-            )
-            .is_err()
         );
     }
 

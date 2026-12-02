@@ -18,8 +18,6 @@ class OperationDefaultsTest {
   void defaultsAreResolvedByOperationsAndResourceMethodsNotModels() {
     assertNull(Request.newBuilder().build().getMode());
     assertEquals("", RecordWithDefaults.newBuilder().build().getLabel());
-    assertNull(
-        wit.workflowservice.SignalWithStartWorkflowOptions.newBuilder().build().getTaskQueue());
     try (TestWorkflowEnvironment environment =
         TestWorkflowEnvironment.newInstance(
             TestEnvironmentOptions.newBuilder()
@@ -78,19 +76,6 @@ class OperationDefaultsTest {
       assertNull(explicit.getRetry().getLabel());
 
       new Sender("token").submit();
-      wit.workflowservice.SignalWithStartWorkflowOptions start =
-          wit.workflowservice.SignalWithStartWorkflowOptions.newBuilder()
-              .setWorkflowId("target")
-              .build();
-      wit.workflowservice.WorkflowOperations.signalWithStartWorkflow(
-          "Target", new Object[0], "signal", new Object[0], start);
-      wit.workflowservice.WorkflowOperations.signalWithStartWorkflow(
-          "Target",
-          new Object[0],
-          "signal",
-          new Object[0],
-          start.toBuilder().setWorkflowId("explicit-target").setTaskQueue("explicit").build());
-      assertNull(start.getTaskQueue());
       return "done";
     }
   }
@@ -107,23 +92,6 @@ class OperationDefaultsTest {
                 @SuppressWarnings("unchecked")
                 public <R> ExecuteNexusOperationOutput<R> executeNexusOperation(
                     ExecuteNexusOperationInput<R> input) {
-                  if (input.getArg()
-                      instanceof wit.workflowservice.SignalWithStartWorkflowRequest) {
-                    wit.workflowservice.SignalWithStartWorkflowRequest request =
-                        (wit.workflowservice.SignalWithStartWorkflowRequest) input.getArg();
-                    assertEquals(
-                        request.getWorkflowId().equals("explicit-target")
-                            ? "explicit"
-                            : Workflow.getInfo().getTaskQueue(),
-                        request.getTaskQueue());
-                    return new ExecuteNexusOperationOutput<>(
-                        Workflow.newPromise(
-                            (R)
-                                wit.workflowservice.SignalWithStartWorkflowResponse.newBuilder()
-                                    .setRunId("run")
-                                    .build()),
-                        Workflow.newPromise(Optional::empty));
-                  }
                   Request request = (Request) input.getArg();
                   if ("SubmitFromSender".equals(input.getOperation())) {
                     assertEquals(Integer.valueOf(3), request.getAttempts());

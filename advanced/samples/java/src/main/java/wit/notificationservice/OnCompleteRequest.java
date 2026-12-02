@@ -28,7 +28,7 @@ public final class OnCompleteRequest<T, U> {
   }
 
   /**
-   * User-supplied data associated with the source invocation.
+   * User-supplied data associated with the source invocation, if provided.
    *
    * @return the sourceContext
    */
@@ -72,7 +72,7 @@ public final class OnCompleteRequest<T, U> {
     }
 
     /**
-     * User-supplied data associated with the source invocation.
+     * User-supplied data associated with the source invocation, if provided.
      *
      * @param value the sourceContext
      * @return this builder
@@ -99,7 +99,8 @@ public final class OnCompleteRequest<T, U> {
             support.TemporalModelConverters.failureToProto(
                 converter, ((RuntimeException) this.result.getValue())));
     }
-    proto.setSourceContext(converter.toPayload((this.sourceContext)).get());
+    if (this.sourceContext != null)
+      proto.setSourceContext(converter.toPayload((this.sourceContext)).get());
     return proto.build();
   }
 
@@ -121,13 +122,14 @@ public final class OnCompleteRequest<T, U> {
       builder.setResult(
           wit.notificationservice.OnCompleteRequestResult.failure(
               support.TemporalModelConverters.failureFromProto(converter, proto.getFailure())));
-    builder.setSourceContext(
-        (U)
-            converter.fromPayload(
-                proto.getSourceContext(),
-                wit.notificationservice.NexgenRuntime.rawType(
-                    wit.notificationservice.NexgenRuntime.argument(modelType, 1)),
-                wit.notificationservice.NexgenRuntime.argument(modelType, 1)));
+    if (proto.hasSourceContext())
+      builder.setSourceContext(
+          (U)
+              converter.fromPayload(
+                  proto.getSourceContext(),
+                  wit.notificationservice.NexgenRuntime.rawType(
+                      wit.notificationservice.NexgenRuntime.argument(modelType, 1)),
+                  wit.notificationservice.NexgenRuntime.argument(modelType, 1)));
     return builder.build();
   }
 
