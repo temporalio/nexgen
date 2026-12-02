@@ -1087,12 +1087,12 @@ world system { export stream-service; }
 interface stream-service {
   use nexus:temporal-types/model@1.0.0.{placeholder};
 
-  /// @nexus.proto "temporal.api.streamservice.v1.ReadRecordsRequest"
+  /// @nexus.proto "temporal.api.sdk.v1.ReadRecordsRequest"
   record read-records-request {
     /// @nexus.omit
     ref: placeholder,
     /// @nexus.omit
-    from-offset: placeholder,
+    after-offset: placeholder,
     max-records: option<s32>,
     /// @nexus.omit
     wait: placeholder,
