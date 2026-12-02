@@ -461,15 +461,22 @@ namespace Temporalio.Workflows
     [GeneratedCode("nexgen", null)]
     public record CreateStreamResult<TBody>
     {
+        /// <summary>
+        /// Initializes a new instance of the <see cref="CreateStreamResult{TBody}"/> class.
+        /// </summary>
+        public CreateStreamResult(bool created)
+        {
+            Created = created;
+        }
+
         public StreamRef<TBody>? Ref { get; init; }
-        public bool? Created { get; init; }
+        public bool Created { get; init; }
 
         internal static CreateStreamResult<TBody> FromTransferType(Temporalio.Api.StreamService.V1.CreateStreamResponse wire)
         {
-            return new CreateStreamResult<TBody>()
+            return new CreateStreamResult<TBody>(wire.Created)
             {
                 Ref = wire.Ref == null ? null : StreamRef<TBody>.FromTransferType(wire.Ref),
-                Created = wire.Created == false ? null : wire.Created,
             };
         }
 
@@ -480,10 +487,7 @@ namespace Temporalio.Workflows
             {
                 proto.Ref = (Temporalio.Api.Stream.V1.StreamRef)@ref.ToTransferType();
             }
-            if (Created is { } created)
-            {
-                proto.Created = created;
-            }
+            proto.Created = Created;
             return proto;
         }
 

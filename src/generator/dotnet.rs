@@ -4423,10 +4423,12 @@ fn resource_return_expression(
                 result_expr,
                 api_plan,
             );
-            // A response model field is always nullable, so a required one is checked.
+            // A response model field with proto presence is nullable, so a required one is checked.
             match &binding.source {
                 ResolvedResourceBindingSource::ResultField {
-                    proto_field_name, ..
+                    proto_field_name,
+                    wire_has_presence: true,
+                    ..
                 } if !binding.optional => format!(
                     "({expr} ?? throw new System.InvalidOperationException({}))",
                     csharp_string_literal(&format!(
@@ -4501,10 +4503,15 @@ fn resource_return_binding_expr(
         }
         ResolvedResourceBindingSource::ResultField {
             proto_field_name: wire_field_name,
+            wire_has_presence,
             ..
         } => {
             let expr = format!("{result_expr}.{}", csharp_type_name(wire_field_name));
-            optional_resource_binding_expr(resource, binding, expr, api_plan)
+            if *wire_has_presence {
+                optional_resource_binding_expr(resource, binding, expr, api_plan)
+            } else {
+                expr
+            }
         }
     }
 }

@@ -50,7 +50,7 @@ export async function createStream<BodyT>(
   const result = await handle.result();
   return new Stream(
     requiredField(result.ref, "resource", "ref"),
-    result.created ?? undefined,
+    result.created,
     bodyType,
   );
 }

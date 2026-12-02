@@ -7145,13 +7145,17 @@ fn resource_return_binding_expr_typescript(
             }
         }
         ResolvedResourceBindingSource::ResultField {
-            proto_field_name, ..
+            proto_field_name,
+            wire_has_presence,
+            ..
         } => {
             let expr = format!(
                 "result.{}",
                 typescript_generated_field_name(proto_field_name)
             );
-            if binding.optional {
+            if !wire_has_presence {
+                expr
+            } else if binding.optional {
                 format!("{expr} ?? undefined")
             } else {
                 format!(

@@ -16,14 +16,18 @@ function requiredField<T>(
 }
 
 export interface StartWorkflowResult {
-  runId?: string;
+  runId: string;
 }
 
 function startWorkflowResultFromProto(
   proto: temporal.api.workflowservice.v1.IStartWorkflowExecutionResponse,
 ): StartWorkflowResult {
   return {
-    runId: proto.runId ?? undefined,
+    runId: requiredField(
+      proto.runId === "" ? undefined : proto.runId,
+      "StartWorkflowResult",
+      "runId",
+    ),
   };
 }
 
@@ -31,7 +35,7 @@ function startWorkflowResultToProto(
   model: StartWorkflowResult,
 ): temporal.api.workflowservice.v1.IStartWorkflowExecutionResponse {
   return {
-    runId: model.runId,
+    runId: requiredField(model.runId, "StartWorkflowResult", "runId"),
   };
 }
 
@@ -244,14 +248,14 @@ export const workflowExecutionTransferTypeConverter = {
   },
 };
 export interface SignalResultResponse {
-  started?: boolean;
+  started: boolean;
 }
 
 function signalResultResponseFromProto(
   proto: temporal.api.workflowservice.v1.ISignalWithStartWorkflowExecutionResponse,
 ): SignalResultResponse {
   return {
-    started: proto.started ?? undefined,
+    started: requiredField(proto.started ?? false, "SignalResultResponse", "started"),
   };
 }
 
@@ -259,7 +263,7 @@ function signalResultResponseToProto(
   model: SignalResultResponse,
 ): temporal.api.workflowservice.v1.ISignalWithStartWorkflowExecutionResponse {
   return {
-    started: model.started,
+    started: requiredField(model.started, "SignalResultResponse", "started"),
   };
 }
 

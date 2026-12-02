@@ -47,6 +47,6 @@ export async function startWorkflow(
   return new WorkflowHandle(
     requiredField(request.namespace, "resource", "namespace"),
     request.workflowId,
-    result.runId ?? undefined,
+    result.runId,
   );
 }

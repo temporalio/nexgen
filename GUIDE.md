@@ -839,11 +839,18 @@ The generator proceeds to generate:
 ```python
 # workflow_id comes from the request, run_id comes from the response
 return StartedWorkflow(
-    namespace=request_proto.namespace,
+    namespace=request.namespace,
     workflow_id=request.workflow_id,
-    run_id=result.run_id or None,
+    run_id=result.run_id,
 )
 ```
+
+The response's wire record follows protobuf presence. A response field without
+presence, such as `run_id` above or a proto3 `bool`, always has a value, so the
+wire record makes it required. A `bool` or number keeps its zero value, and an
+empty required string fails in Python and TypeScript. An optional resource field
+takes the value as is, and stays empty only when code calls the constructor
+without it.
 
 If a resource constructor field name cannot be found in either, the generator
 raises `InvalidResource`.

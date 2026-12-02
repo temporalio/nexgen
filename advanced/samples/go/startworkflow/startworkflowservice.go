@@ -164,52 +164,42 @@ func (cancelWorkflowRequest) TransferTypeConverter() (converter.TransferTypeConv
 }
 
 type signalResultResponse struct {
-	Started *bool
+	Started bool
 }
 
-func (m signalResultResponse) GetStarted() *bool {
+func (m signalResultResponse) GetStarted() bool {
 	return m.Started
 }
 
 func signalResultResponseToProto(m *signalResultResponse) (*workflowservice.SignalWithStartWorkflowExecutionResponse, error) {
 	message := &workflowservice.SignalWithStartWorkflowExecutionResponse{}
-	if m.Started != nil {
-		message.Started = (*m.Started)
-	}
+	message.Started = m.Started
 	return message, nil
 }
 
 func signalResultResponseFromProto(proto *workflowservice.SignalWithStartWorkflowExecutionResponse, out *signalResultResponse) error {
 	*out = signalResultResponse{}
-	{
-		converted := proto.GetStarted()
-		out.Started = &converted
-	}
+	out.Started = proto.GetStarted()
 	return nil
 }
 
 type startWorkflowResult struct {
-	RunID *string
+	RunID string
 }
 
-func (m startWorkflowResult) GetRunID() *string {
+func (m startWorkflowResult) GetRunID() string {
 	return m.RunID
 }
 
 func startWorkflowResultToProto(m *startWorkflowResult) (*workflowservice.StartWorkflowExecutionResponse, error) {
 	message := &workflowservice.StartWorkflowExecutionResponse{}
-	if m.RunID != nil {
-		message.RunId = (*m.RunID)
-	}
+	message.RunId = m.RunID
 	return message, nil
 }
 
 func startWorkflowResultFromProto(proto *workflowservice.StartWorkflowExecutionResponse, out *startWorkflowResult) error {
 	*out = startWorkflowResult{}
-	{
-		converted := proto.GetRunId()
-		out.RunID = &converted
-	}
+	out.RunID = proto.GetRunId()
 	return nil
 }
 

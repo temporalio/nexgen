@@ -44,6 +44,6 @@ export async function signalWithStart(
   const result = await handle.result();
   return new SignalResult(
     requiredField(request.namespace, "resource", "namespace"),
-    result.started ?? undefined,
+    result.started,
   );
 }

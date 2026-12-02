@@ -29,7 +29,7 @@ async def _start_workflow(
     return WorkflowHandle(
         namespace=request.namespace,
         workflow_id=request.workflow_id,
-        run_id=result.run_id or None,
+        run_id=result.run_id,
     )
 
 

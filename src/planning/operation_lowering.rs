@@ -232,6 +232,7 @@ fn resource_result_fields(
             let ResolvedResourceBindingSource::ResultField {
                 field_name,
                 proto_field_name,
+                wire_has_presence,
             } = &binding.source
             else {
                 return None;
@@ -244,7 +245,7 @@ fn resource_result_fields(
                     annotation: None,
                     flattened_annotation: None,
                     field_type: TypeSpec::String,
-                    required: false,
+                    required: !wire_has_presence,
                     origin: None,
                     flatten_in_api: false,
                     function: None,
@@ -308,5 +309,45 @@ impl ApiSpecTransform<OperationBoundFamily, OperationLoweredFamily> for Operatio
     fn map_field_data(&mut self, _: &str, _: &str, _: ()) {}
     fn map_text(&mut self, value: SelectedTextSpec) -> SelectedTextSpec {
         value
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::resource_resolution::ResolvedResourceFieldBinding;
+    use super::super::{ResolvedResourceBindingSource, ResolvedResourceReturnSpec};
+    use super::resource_result_fields;
+
+    fn result_binding(name: &str, wire_has_presence: bool) -> ResolvedResourceFieldBinding {
+        ResolvedResourceFieldBinding {
+            field_name: name.to_string(),
+            optional: true,
+            source: ResolvedResourceBindingSource::ResultField {
+                field_name: name.to_string(),
+                proto_field_name: name.to_string(),
+                wire_has_presence,
+            },
+        }
+    }
+
+    #[test]
+    fn a_result_field_without_presence_is_required() {
+        let resource_return = ResolvedResourceReturnSpec {
+            resource_name: "stream".to_string(),
+            output_message_name: "test.CreateStreamResponse".to_string(),
+            bindings: vec![
+                result_binding("ref", true),
+                result_binding("created", false),
+            ],
+            holder: None,
+        };
+
+        let fields = resource_result_fields(&resource_return);
+
+        let required = fields
+            .iter()
+            .map(|(key, field)| (key.as_str(), field.required))
+            .collect::<Vec<_>>();
+        assert_eq!(required, [("ref", false), ("created", true)]);
     }
 }

@@ -113,7 +113,7 @@ class StreamServiceClientExtension(abc.ABC):
         resource = Stream[body_type](
             nexus_client,
             ref=result.ref,
-            created=result.created or None,
+            created=result.created,
         )
         return resource
 

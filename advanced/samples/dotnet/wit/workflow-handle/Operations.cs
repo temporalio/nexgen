@@ -54,7 +54,7 @@ namespace Temporalio.Workflows
         {
             var client = Workflow.CreateNexusWorkflowClient<IWorkflowHandleService>(WorkflowHandleServiceEndpoint);
             var result = await client.ExecuteNexusOperationAsync<StartWorkflowResult>(svc => svc.StartWorkflow(request)).ConfigureAwait(true);
-            return new WorkflowHandle(request.Namespace, request.WorkflowId, string.IsNullOrEmpty(result.RunId) ? null : result.RunId);
+            return new WorkflowHandle(request.Namespace, request.WorkflowId, result.RunId);
         }
 
         /// <summary>
