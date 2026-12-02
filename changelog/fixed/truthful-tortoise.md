@@ -1,1 +1,1 @@
-A resource returned from a proto response keeps `false` from a field without presence, such as `created` of a Stream create, in place of `None` or `null`.
+A resource returned from a proto response keeps `false` from a field without presence, such as `created` of a Stream create, in place of `None` or `null`. The result model now requires such a field, so Python and TypeScript reject an empty required string.
