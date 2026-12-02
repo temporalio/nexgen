@@ -36,7 +36,7 @@ async def _create_stream(
         raise RuntimeError("CreateStream answered without `ref`")
     return Stream[body_type](
         ref=result.ref,
-        created=bool(result.created),
+        created=result.created,
     )
 
 
