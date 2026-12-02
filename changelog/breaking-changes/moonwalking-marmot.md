@@ -1,0 +1,1 @@
+.NET System Nexus terminal interceptors now call `ScheduleSystemNexusOperationAsync<TResult>(service, operationName, request)` directly instead of constructing a scheduling-input record and operation definition. SDK integrations must update their private scheduling adapter to accept these three arguments.
