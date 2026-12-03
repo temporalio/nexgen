@@ -126,7 +126,7 @@ func systemnexus_onCompleteRequestToProto[OutputT any, SourceContextT any](cfg *
 		return nil, fmt.Errorf("invalid oneof field OnCompleteRequest.Result: %T", value)
 	}
 	if m.SourceContext != nil {
-		converted, err := cfg.DataConverter.ToPayload(m.SourceContext)
+		converted, err := cfg.DataConverter.ToPayload(*m.SourceContext)
 		if err != nil {
 			return nil, err
 		}
@@ -175,9 +175,11 @@ func systemnexus_onCompleteRequestFromProto[OutputT any, SourceContextT any](cfg
 		return fmt.Errorf("invalid oneof field OnCompleteRequest.Result: %T", value)
 	}
 	if proto.GetSourceContext() != nil {
-		if err := cfg.DataConverter.FromPayload(proto.GetSourceContext(), &out.SourceContext); err != nil {
+		var decoded SourceContextT
+		if err := cfg.DataConverter.FromPayload(proto.GetSourceContext(), &decoded); err != nil {
 			return err
 		}
+		out.SourceContext = &decoded
 	}
 	return nil
 }

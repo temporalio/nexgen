@@ -6,10 +6,54 @@ import (
 	"fmt"
 	compute "go.temporal.io/api/compute/v1"
 	failure "go.temporal.io/api/failure/v1"
+	sdk "go.temporal.io/api/sdk/v1"
 	"go.temporal.io/sdk/converter"
 )
 
 // --- Operations (public API) ---
+
+type OptionalPayload[ContextT any] struct {
+	// Summary - Optional.
+	Summary *ContextT
+}
+
+func (m OptionalPayload[ContextT]) GetSummary() *ContextT {
+	return m.Summary
+}
+
+func optionalPayloadToProto[ContextT any](m *OptionalPayload[ContextT]) (*sdk.UserMetadata, error) {
+	message := &sdk.UserMetadata{}
+	if m.Summary != nil {
+		converted, err := converter.GetDefaultDataConverter().ToPayload(*m.Summary)
+		if err != nil {
+			return nil, err
+		}
+		if converted == nil {
+			return nil, fmt.Errorf("missing required field OptionalPayload.Summary")
+		}
+		message.Summary = converted
+	}
+	return message, nil
+}
+
+func optionalPayloadFromProto[ContextT any](proto *sdk.UserMetadata, out *OptionalPayload[ContextT]) error {
+	*out = OptionalPayload[ContextT]{}
+	if proto.GetSummary() != nil {
+		var decoded ContextT
+		if err := converter.GetDefaultDataConverter().FromPayload(proto.GetSummary(), &decoded); err != nil {
+			return err
+		}
+		out.Summary = &decoded
+	}
+	return nil
+}
+
+func (OptionalPayload[ContextT]) TransferTypeConverter() (converter.TransferTypeConverter, error) {
+	return converter.NewTransferTypeConverter(
+		optionalPayloadToProto[ContextT],
+		optionalPayloadFromProto[ContextT],
+	)
+}
 
 type OptionalPayloads[OutputT any] struct {
 	// Details - Optional.
@@ -23,7 +67,7 @@ func (m OptionalPayloads[OutputT]) GetDetails() *OutputT {
 func optionalPayloadsToProto[OutputT any](m *OptionalPayloads[OutputT]) (*failure.CanceledFailureInfo, error) {
 	message := &failure.CanceledFailureInfo{}
 	if m.Details != nil {
-		converted, err := converter.GetDefaultDataConverter().ToPayloads(m.Details)
+		converted, err := converter.GetDefaultDataConverter().ToPayloads(*m.Details)
 		if err != nil {
 			return nil, err
 		}
@@ -41,9 +85,11 @@ func optionalPayloadsFromProto[OutputT any](proto *failure.CanceledFailureInfo, 
 		if len(proto.GetDetails().GetPayloads()) > 1 {
 			return fmt.Errorf("field OptionalPayloads.Details expected one payload, got %d", len(proto.GetDetails().GetPayloads()))
 		}
-		if err := converter.GetDefaultDataConverter().FromPayloads(proto.GetDetails(), &out.Details); err != nil {
+		var decoded OutputT
+		if err := converter.GetDefaultDataConverter().FromPayloads(proto.GetDetails(), &decoded); err != nil {
 			return err
 		}
+		out.Details = &decoded
 	}
 	return nil
 }

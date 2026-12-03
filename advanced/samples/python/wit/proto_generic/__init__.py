@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from .models import (
+    OptionalPayload,
     OptionalPayloads,
     PayloadBackedContext,
     PayloadBackedEnvelope,
@@ -10,6 +11,7 @@ from .models import (
 )
 
 __all__ = [
+    "OptionalPayload",
     "OptionalPayloads",
     "PayloadBackedContext",
     "PayloadBackedEnvelope",

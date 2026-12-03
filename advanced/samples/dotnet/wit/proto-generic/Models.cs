@@ -10,6 +10,47 @@ using Nexgen.Support;
 namespace Nexgen.ProtoGeneric
 {
 
+    [Temporalio.Converters.TemporalTransferTypeConverter(typeof(OptionalPayload<>.TransferTypeConverter))]
+    [GeneratedCode("nexgen", null)]
+    public record OptionalPayload<TContext>
+    {
+        public TContext? Summary { get; init; }
+
+        internal static OptionalPayload<TContext> FromTransferType(Temporalio.Api.Sdk.V1.UserMetadata wire)
+        {
+            return new OptionalPayload<TContext>()
+            {
+                Summary = wire.Summary == null ? default : (Nexgen.Support.ProtoExtensions.FromPayload<TContext>(wire.Summary)),
+            };
+        }
+
+        internal Temporalio.Api.Sdk.V1.UserMetadata ToTransferType()
+        {
+            var proto = new Temporalio.Api.Sdk.V1.UserMetadata();
+            if (Summary is { } summary)
+            {
+                proto.Summary = Nexgen.Support.ProtoExtensions.ToPayload(summary);
+            }
+            return proto;
+        }
+
+        /// <summary>
+        /// Converts this model to and from its generated transfer type.
+        /// </summary>
+        public sealed class TransferTypeConverter : Temporalio.Converters.ITemporalTransferTypeConverter
+        {
+            /// <summary>Gets the generated transfer type.</summary>
+            public System.Type TransferType => typeof(Temporalio.Api.Sdk.V1.UserMetadata);
+
+            /// <summary>Converts a model value to its transfer type.</summary>
+            public object? ToTransferType(object? value) => value is null ? null : ((OptionalPayload<TContext>)value).ToTransferType();
+
+            /// <summary>Converts a transfer-type value to this model.</summary>
+            public object? FromTransferType(object? transferType) => transferType is null ? null : OptionalPayload<TContext>.FromTransferType((Temporalio.Api.Sdk.V1.UserMetadata)transferType);
+        }
+
+    }
+
     [Temporalio.Converters.TemporalTransferTypeConverter(typeof(OptionalPayloads<>.TransferTypeConverter))]
     [GeneratedCode("nexgen", null)]
     public record OptionalPayloads<TOutput>

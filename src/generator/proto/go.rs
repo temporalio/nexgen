@@ -1773,12 +1773,19 @@ fn build_field_conversions(
             {
                 let go_field = go_field_name(field_name);
                 let proto_field = go_proto_field_name(wire_name);
+                let pointee_type = native_fields[index].go_type.strip_prefix('*');
+                let source = if pointee_type.is_some() {
+                    format!("*m.{go_field}")
+                } else {
+                    format!("m.{go_field}")
+                };
                 let mut conversion = generic_carrier_conversion(
                     wire_type,
-                    &format!("m.{go_field}"),
+                    &source,
                     &format!("message.{proto_field} = converted"),
                     &format!("proto.Get{proto_field}()"),
                     &format!("out.{go_field}"),
+                    pointee_type,
                     &format!("{}.{}", planned_model.name, go_field),
                     backend,
                 );
@@ -1818,12 +1825,18 @@ fn build_field_conversions(
 /// Generic values decode directly into their concrete Go destination. In ordinary
 /// modules the callbacks are context-free; System Nexus callbacks use the SDK's
 /// selected data converter instead.
+///
+/// Payload converters select by the exact Go type, so an optional `*T`
+/// destination (`pointee_type` is `T`) decodes into a `T` and the caller passes
+/// the dereferenced value as `source`.
+#[allow(clippy::too_many_arguments)]
 fn generic_carrier_conversion(
     wire_type: &PlannedType,
     source: &str,
     wire_assignment: &str,
     wire_source: &str,
     destination: &str,
+    pointee_type: Option<&str>,
     context: &str,
     backend: &ModelBackend,
 ) -> RenderedFieldConversion {
@@ -1862,10 +1875,18 @@ fn generic_carrier_conversion(
             "\tif len({wire_source}.GetPayloads()) > 1 {{ return fmt.Errorf(\"field {context} expected one payload, got %d\", len({wire_source}.GetPayloads())) }}"
         ));
     }
-    from_proto_lines.extend([
-        format!("\tif err := {dc}.From{method}({wire_source}, &{destination}); err != nil {{ return err }}"),
-        "}".to_string(),
-    ]);
+    if let Some(pointee_type) = pointee_type {
+        from_proto_lines.extend([
+            format!("\tvar decoded {pointee_type}"),
+            format!("\tif err := {dc}.From{method}({wire_source}, &decoded); err != nil {{ return err }}"),
+            format!("\t{destination} = &decoded"),
+        ]);
+    } else {
+        from_proto_lines.push(format!(
+            "\tif err := {dc}.From{method}({wire_source}, &{destination}); err != nil {{ return err }}"
+        ));
+    }
+    from_proto_lines.push("}".to_string());
     RenderedFieldConversion {
         to_proto_lines,
         from_proto_lines,
@@ -1940,6 +1961,7 @@ fn build_oneof_conversion(
                 &format!("message.{wire_field} = &{wrapper}{{{member_field}: converted}}"),
                 &format!("value.{member_field}"),
                 "model.Value",
+                None,
                 &context,
                 backend,
             )
