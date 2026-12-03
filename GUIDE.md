@@ -352,6 +352,21 @@ integrations provide `WorkflowInstance.ScheduleSystemNexusOperationAsync` for
 generated terminal methods to call directly. TypeScript integrations pass a
 direct scheduling callback to `dispatchSystemNexusSpecificInterceptors`.
 
+Python's client target emits `client/_system_nexus_interceptor.py` with an
+operation-specific dispatcher, forwarding base, and terminal. Client hooks use a
+`start_` prefix and accept a typed SDK
+`StartNexusOperationInput[Request, Response]`, returning a client
+`NexusOperationHandle[Response]`. The envelope keeps the request, result type,
+RPC options, headers, and retry identity together. Interceptors that retry
+should forward the same input, or a dataclass copy, so the Store can deduplicate
+writes whose responses were lost.
+
+SDK client integrations call the generated `_start_system_nexus_operation`
+dispatcher and supply the terminal's method of the same name. The terminal
+forwards the input unchanged to that direct-start primitive; it does not rebuild
+the envelope or enter generic Nexus start or result interception. Emitting the
+hooks does not by itself wire them into the SDK's client outbound chain.
+
 Dispatch rejects services and operations outside the generated bindings. .NET
 also rejects operations with generic request or response models because their
 operation-specific interception is not yet supported. See
