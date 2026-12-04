@@ -678,12 +678,13 @@ export interface LocalActivityProducer {
   namespace: string;
   workflowId: string;
   runId: string;
-  activityId: string;
-  attempt: LocalActivityAttempt;
   /**
-   * The first scheduling sequence. Retries retain it across Workflow timers.
+   * The sequence number of the command that first scheduled the Local Activity. Retries
+   * retain it across Workflow timers.
    */
   seq: number;
+  activityId: string;
+  attempt: LocalActivityAttempt;
 }
 
 function localActivityProducerFromProto(
@@ -705,6 +706,7 @@ function localActivityProducerFromProto(
       "LocalActivityProducer",
       "runId",
     ),
+    seq: requiredField(proto.seq ?? 0, "LocalActivityProducer", "seq"),
     activityId: requiredField(
       proto.activityId === "" ? undefined : proto.activityId,
       "LocalActivityProducer",
@@ -713,7 +715,6 @@ function localActivityProducerFromProto(
     attempt: localActivityAttemptFromProto(
       requiredField(proto.attempt, "LocalActivityProducer", "attempt"),
     ),
-    seq: requiredField(proto.seq ?? 0, "LocalActivityProducer", "seq"),
   };
 }
 
@@ -724,11 +725,11 @@ function localActivityProducerToProto(
     namespace: requiredField(model.namespace, "LocalActivityProducer", "namespace"),
     workflowId: requiredField(model.workflowId, "LocalActivityProducer", "workflowId"),
     runId: requiredField(model.runId, "LocalActivityProducer", "runId"),
+    seq: requiredField(model.seq, "LocalActivityProducer", "seq"),
     activityId: requiredField(model.activityId, "LocalActivityProducer", "activityId"),
     attempt: localActivityAttemptToProto(
       requiredField(model.attempt, "LocalActivityProducer", "attempt"),
     ),
-    seq: requiredField(model.seq, "LocalActivityProducer", "seq"),
   };
 }
 

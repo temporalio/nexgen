@@ -86,10 +86,10 @@ interface stream-service {
     namespace: string,
     workflow-id: string,
     run-id: string,
+    /// @nexus.doc "The sequence number of the command that first scheduled the Local Activity. Retries retain it across Workflow timers."
+    seq: u32,
     activity-id: string,
     attempt: local-activity-attempt,
-    /// @nexus.doc "The first scheduling sequence. Retries retain it across Workflow timers."
-    seq: u32,
   }
 
   /// @nexus.doc "The Producer of one Activity that a Workflow scheduled."
