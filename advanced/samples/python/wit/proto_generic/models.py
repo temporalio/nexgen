@@ -9,6 +9,7 @@ import temporalio.api.compute.v1.config_pb2
 import temporalio.api.compute.v1.provider_pb2
 import temporalio.api.compute.v1.scaler_pb2
 import temporalio.api.failure.v1.message_pb2
+import temporalio.api.sdk.v1.user_metadata_pb2
 import temporalio.converter
 
 import temporal_support as _support
@@ -16,6 +17,51 @@ import temporal_support as _support
 
 ContextT = typing.TypeVar("ContextT")
 OutputT = typing.TypeVar("OutputT")
+
+
+@dataclasses.dataclass(slots=True)
+class OptionalPayload(typing.Generic[ContextT]):
+    summary: ContextT | None = None
+
+
+class _OptionalPayloadTransferTypeConverter(
+    temporalio.converter.TransferTypeConverter[
+        OptionalPayload[ContextT], temporalio.api.sdk.v1.user_metadata_pb2.UserMetadata
+    ]
+):
+    transfer_type: type[temporalio.api.sdk.v1.user_metadata_pb2.UserMetadata] | None = (
+        temporalio.api.sdk.v1.user_metadata_pb2.UserMetadata
+    )
+
+    @typing_extensions.override
+    def from_transfer_type(
+        self,
+        value: temporalio.api.sdk.v1.user_metadata_pb2.UserMetadata,
+        type_hint: type[OptionalPayload[ContextT]],
+    ) -> OptionalPayload[ContextT]:
+        (context_type,) = typing.get_args(type_hint) or (typing.Any,)
+        return OptionalPayload(
+            summary=typing.cast(
+                ContextT, _support.payload_from_proto(value.summary, context_type)
+            )
+            if value.HasField("summary")
+            else None,
+        )
+
+    @typing_extensions.override
+    def to_transfer_type(
+        self,
+        value: OptionalPayload[ContextT],
+    ) -> temporalio.api.sdk.v1.user_metadata_pb2.UserMetadata:
+        message = temporalio.api.sdk.v1.user_metadata_pb2.UserMetadata()
+        if value.summary is not None:
+            message.summary.CopyFrom(_support.payload_to_proto(value.summary))
+        return message
+
+
+temporalio.converter.transfer_type_convertible(
+    _OptionalPayloadTransferTypeConverter[typing.Any]
+)(OptionalPayload)  # pyright: ignore[reportUnusedCallResult]
 
 
 @dataclasses.dataclass(slots=True)

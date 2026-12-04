@@ -6,6 +6,7 @@ import (
 	"github.com/stretchr/testify/require"
 	commonpb "go.temporal.io/api/common/v1"
 	failurepb "go.temporal.io/api/failure/v1"
+	sdkpb "go.temporal.io/api/sdk/v1"
 	updatepb "go.temporal.io/api/update/v1"
 	workflowservicepb "go.temporal.io/api/workflowservice/v1"
 	"go.temporal.io/sdk/converter"
@@ -79,6 +80,56 @@ func TestOptionalGenericPayloads(t *testing.T) {
 		require.NoError(t, dc.FromPayload(payload, &decoded))
 		require.Equal(t, model, decoded)
 	}
+}
+
+// Payload converters select by the exact Go type. An optional generic value must
+// decode the type-specific encoding that another invocation produced, and encode
+// it the same way.
+func TestOptionalGenericPayloadEncodings(t *testing.T) {
+	t.Run("bytes", func(t *testing.T) {
+		testOptionalGenericPayloadEncoding(t, []byte("value"), converter.MetadataEncodingBinary)
+	})
+	t.Run("proto message", func(t *testing.T) {
+		testOptionalGenericPayloadEncoding(t, &commonpb.WorkflowType{Name: "value"}, converter.MetadataEncodingProtoJSON)
+	})
+	t.Run("json", func(t *testing.T) {
+		testOptionalGenericPayloadEncoding(t, completion{"completed"}, converter.MetadataEncodingJSON)
+	})
+}
+
+func testOptionalGenericPayloadEncoding[T any](t *testing.T, value T, encoding string) {
+	t.Helper()
+	dc := converter.GetDefaultDataConverter()
+	valuePayload, err := dc.ToPayload(value)
+	require.NoError(t, err)
+	require.Equal(t, encoding, string(valuePayload.Metadata[converter.MetadataEncoding]))
+
+	payload, err := dc.ToPayload(&sdkpb.UserMetadata{Summary: valuePayload})
+	require.NoError(t, err)
+	var single generic.OptionalPayload[T]
+	require.NoError(t, dc.FromPayload(payload, &single))
+	require.NotNil(t, single.Summary)
+	require.Equal(t, value, *single.Summary)
+	encoded, err := dc.ToPayload(single)
+	require.NoError(t, err)
+	var singleWire sdkpb.UserMetadata
+	require.NoError(t, dc.FromPayload(encoded, &singleWire))
+	require.Equal(t, encoding, string(singleWire.GetSummary().Metadata[converter.MetadataEncoding]))
+
+	payload, err = dc.ToPayload(&failurepb.CanceledFailureInfo{
+		Details: &commonpb.Payloads{Payloads: []*commonpb.Payload{valuePayload}},
+	})
+	require.NoError(t, err)
+	var plural generic.OptionalPayloads[T]
+	require.NoError(t, dc.FromPayload(payload, &plural))
+	require.NotNil(t, plural.Details)
+	require.Equal(t, value, *plural.Details)
+	encoded, err = dc.ToPayload(plural)
+	require.NoError(t, err)
+	var pluralWire failurepb.CanceledFailureInfo
+	require.NoError(t, dc.FromPayload(encoded, &pluralWire))
+	require.Len(t, pluralWire.GetDetails().GetPayloads(), 1)
+	require.Equal(t, encoding, string(pluralWire.GetDetails().GetPayloads()[0].Metadata[converter.MetadataEncoding]))
 }
 
 func TestOptionalScalarOneof(t *testing.T) {

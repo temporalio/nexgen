@@ -1,0 +1,1 @@
+Go models pass the value of an optional generic payload field, such as `SourceContext`, to the data converter, not a pointer to it. A `[]byte` or proto message value now uses its own payload converter, and a payload with that encoding from another invocation decodes without an error.

@@ -46,4 +46,12 @@ interface proto-generic {
     /// @nexus.omit
     identity: placeholder,
   }
+
+  /// An optional application value carried by a non-oneof Payload message.
+  /// @nexus.proto "temporal.api.sdk.v1.UserMetadata" typescript-import="@temporalio/proto"
+  record optional-payload {
+    summary: option<context-t>,
+    /// @nexus.omit
+    details: placeholder,
+  }
 }

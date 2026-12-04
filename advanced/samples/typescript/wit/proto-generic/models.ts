@@ -15,6 +15,69 @@ function requiredField<T>(
   return value;
 }
 
+export interface OptionalPayload<ContextT> {
+  summary?: ContextT;
+}
+
+function optionalPayloadFromProto<ContextT>(
+  proto: temporal.api.sdk.v1.IUserMetadata,
+  typeInfo: {
+    contextT?: common.TypeInfo<ContextT, any>;
+  } = {},
+): OptionalPayload<ContextT> {
+  return {
+    summary:
+      proto.summary == null
+        ? undefined
+        : support.payloadToValue<ContextT>(proto.summary, typeInfo.contextT),
+  };
+}
+
+function optionalPayloadToProto<ContextT>(
+  model: OptionalPayload<ContextT>,
+  typeInfo: {
+    contextT?: common.TypeInfo<ContextT, any>;
+  } = {},
+): temporal.api.sdk.v1.IUserMetadata {
+  return {
+    summary:
+      model.summary == null
+        ? undefined
+        : support.valueToPayload(model.summary, typeInfo.contextT),
+  };
+}
+
+export const optionalPayloadTransferTypeConverter = {
+  fromTransferType<ContextT>(
+    value: temporal.api.sdk.v1.IUserMetadata,
+  ): OptionalPayload<ContextT> {
+    return optionalPayloadFromProto<ContextT>(value);
+  },
+
+  toTransferType<ContextT>(
+    value: OptionalPayload<ContextT>,
+  ): temporal.api.sdk.v1.IUserMetadata {
+    return optionalPayloadToProto(value);
+  },
+};
+
+export function createOptionalPayloadTransferTypeConverter<ContextT>(
+  typeInfo: {
+    contextT?: common.TypeInfo<ContextT, any>;
+  } = {},
+): common.TransferTypeConverter<
+  OptionalPayload<ContextT>,
+  temporal.api.sdk.v1.IUserMetadata
+> {
+  return {
+    fromTransferType(value) {
+      return optionalPayloadFromProto<ContextT>(value, typeInfo);
+    },
+    toTransferType(value) {
+      return optionalPayloadToProto(value, typeInfo);
+    },
+  };
+}
 export interface OptionalPayloads<OutputT> {
   details?: OutputT;
 }
