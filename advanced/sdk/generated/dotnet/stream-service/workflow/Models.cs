@@ -568,29 +568,29 @@ namespace Temporalio.Workflows
         /// <summary>
         /// Initializes a new instance of the <see cref="LocalActivityProducer"/> class.
         /// </summary>
-        public LocalActivityProducer(string @namespace, string workflowId, string runId, long workflowTaskId, string activityId, LocalActivityAttempt attempt)
+        public LocalActivityProducer(string @namespace, string workflowId, string runId, string activityId, LocalActivityAttempt attempt, int seq)
         {
             Namespace = @namespace;
             WorkflowId = workflowId;
             RunId = runId;
-            WorkflowTaskId = workflowTaskId;
             ActivityId = activityId;
             Attempt = attempt;
+            Seq = seq;
         }
 
         public string Namespace { get; init; }
         public string WorkflowId { get; init; }
         public string RunId { get; init; }
-        /// <summary>
-        /// The original scheduling task's id. Retries retain it across Workflow timers.
-        /// </summary>
-        public long WorkflowTaskId { get; init; }
         public string ActivityId { get; init; }
         public LocalActivityAttempt Attempt { get; init; }
+        /// <summary>
+        /// The first scheduling sequence. Retries retain it across Workflow timers.
+        /// </summary>
+        public int Seq { get; init; }
 
         internal static LocalActivityProducer FromTransferType(Temporalio.Api.Stream.V1.LocalActivityProducer wire)
         {
-            return new LocalActivityProducer(wire.Namespace, wire.WorkflowId, wire.RunId, wire.WorkflowTaskId, wire.ActivityId, LocalActivityAttempt.FromTransferType(wire.Attempt));
+            return new LocalActivityProducer(wire.Namespace, wire.WorkflowId, wire.RunId, wire.ActivityId, LocalActivityAttempt.FromTransferType(wire.Attempt), wire.Seq);
         }
 
         internal Temporalio.Api.Stream.V1.LocalActivityProducer ToTransferType()
@@ -599,9 +599,9 @@ namespace Temporalio.Workflows
             proto.Namespace = Namespace;
             proto.WorkflowId = WorkflowId;
             proto.RunId = RunId;
-            proto.WorkflowTaskId = WorkflowTaskId;
             proto.ActivityId = ActivityId;
             proto.Attempt = (Temporalio.Api.Stream.V1.LocalActivityAttempt)Attempt.ToTransferType();
+            proto.Seq = Seq;
             return proto;
         }
 
