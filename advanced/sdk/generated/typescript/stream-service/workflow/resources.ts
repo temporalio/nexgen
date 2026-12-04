@@ -8,7 +8,6 @@ import type {
   DescribeStreamResponse,
 } from "./models";
 import { appendRecords } from "./operations/append-records";
-import { closeStream } from "./operations/close-stream";
 import { readRecords } from "./operations/read-records";
 import { describeStream } from "./operations/describe-stream";
 
@@ -34,21 +33,15 @@ export class Stream<BodyT = unknown> {
     return await handle.result();
   }
 
-  public async close(): Promise<void> {
-    const request = { ref: this.ref };
-    const handle = await closeStream(request);
-    await handle.result();
-  }
-
   public async read(
-    fromOffset?: Uint8Array,
+    afterOffset?: Uint8Array,
     maxRecords?: number,
     wait?: common.Duration,
     maxBytes?: number,
   ): Promise<ReadRecordsResponse<BodyT>> {
     const request = {
       ref: this.ref,
-      fromOffset: fromOffset,
+      afterOffset: afterOffset,
       maxRecords: maxRecords,
       maxBytes: maxBytes,
       wait: wait,

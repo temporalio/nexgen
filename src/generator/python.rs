@@ -1065,6 +1065,13 @@ impl<'a> ApiPlanner<'a> {
             origin(),
         )?;
         files.insert(format!("{dir}/_extensions.py"), extensions, origin())?;
+        if crate::nexgen_config::current().system_nexus {
+            files.insert(
+                format!("{dir}/_system_nexus_interceptor.py"),
+                render_system_nexus_client_interceptor(services),
+                GeneratedFileOrigin::fixed("generated Python system Nexus client interceptor"),
+            )?;
+        }
         if !resources.is_empty() {
             files.insert(
                 format!("{dir}/_resources/__init__.py"),
@@ -6767,6 +6774,78 @@ fn render_empty_package_init() -> String {
     let mut output = String::new();
     render_generated_file_header(&mut output);
     output
+}
+
+/// Client hooks preserve the SDK's input envelope and handle contract. The
+/// terminal bypasses generic Nexus interception without rebuilding the input.
+fn render_system_nexus_client_interceptor(services: &[RenderedService<'_>]) -> String {
+    let operations = services
+        .iter()
+        .flat_map(|service| {
+            service
+                .operations
+                .iter()
+                .map(move |operation| (service, operation))
+        })
+        .collect::<Vec<_>>();
+    let mut output = String::new();
+    render_generated_file_header(&mut output);
+    output.push_str("\n\nimport abc\nimport typing\n\nfrom .. import models\n\nif typing.TYPE_CHECKING:\n    from temporalio.client import NexusOperationHandle, StartNexusOperationInput\n\n\n__all__ = [\n    \"_start_system_nexus_operation\",\n    \"_SystemNexusClientOutboundInterceptorBase\",\n    \"_SystemNexusClientOutboundInterceptorTerminal\",\n]\n\n\n_InputT = typing.TypeVar(\"_InputT\")\n_OutputT = typing.TypeVar(\"_OutputT\")\n\n\n");
+    output.push_str("async def _start_system_nexus_operation(\n    interceptor: _SystemNexusClientOutboundInterceptorBase,\n    input: StartNexusOperationInput[_InputT, _OutputT],\n) -> NexusOperationHandle[_OutputT]:\n");
+    for (service, operation) in &operations {
+        output.push_str("    if input.service == ");
+        output.push_str(&python_string_literal(service.wire_name));
+        output.push_str(" and input.operation == ");
+        output.push_str(&python_string_literal(operation.wire_name));
+        output.push_str(":\n        return typing.cast(\n            \"NexusOperationHandle[_OutputT]\",\n            await interceptor.start_");
+        output.push_str(&operation.attr_name);
+        output.push_str("(\n                typing.cast(\"");
+        output.push_str(&system_nexus_client_input_annotation(operation));
+        output.push_str("\", input),\n            ),\n        )\n");
+    }
+    output.push_str(
+        "    raise ValueError(f\"unsupported System Nexus operation: {input.service}/{input.operation}\")\n",
+    );
+    output.push_str("\n\nclass _SystemNexusClientOutboundInterceptorBase(abc.ABC):\n");
+    output.push_str("    @abc.abstractmethod\n    def _next_system_nexus_interceptor(\n        self,\n    ) -> _SystemNexusClientOutboundInterceptorBase:\n        ...\n");
+    for (_, operation) in &operations {
+        render_system_nexus_client_hook_signature(&mut output, operation);
+        output.push_str("        \"\"\"Intercept the ");
+        output.push_str(operation.name);
+        output.push_str(" operation.\"\"\"\n");
+        output.push_str("        return await self._next_system_nexus_interceptor().start_");
+        output.push_str(&operation.attr_name);
+        output.push_str("(input)\n");
+    }
+    output.push_str("\n\nclass _SystemNexusClientOutboundInterceptorTerminal(abc.ABC):\n");
+    output.push_str("    @abc.abstractmethod\n    async def _start_system_nexus_operation(\n        self,\n        input: StartNexusOperationInput[_InputT, _OutputT],\n    ) -> NexusOperationHandle[_OutputT]:\n        \"\"\"Start directly, without entering generic Nexus interception.\"\"\"\n        ...\n");
+    for (_, operation) in &operations {
+        render_system_nexus_client_hook_signature(&mut output, operation);
+        output.push_str("        return await self._start_system_nexus_operation(input)\n");
+    }
+    output
+}
+
+fn render_system_nexus_client_hook_signature(
+    output: &mut String,
+    operation: &RenderedOperation<'_>,
+) {
+    let output_type = system_nexus_type_expr(&operation.descriptor_output_ref);
+    output.push_str("\n    async def start_");
+    output.push_str(&operation.attr_name);
+    output.push_str("(\n        self, input: ");
+    output.push_str(&system_nexus_client_input_annotation(operation));
+    output.push_str("\n    ) -> NexusOperationHandle[");
+    output.push_str(&output_type);
+    output.push_str("]:\n");
+}
+
+fn system_nexus_client_input_annotation(operation: &RenderedOperation<'_>) -> String {
+    format!(
+        "StartNexusOperationInput[{}, {}]",
+        system_nexus_input_type_expr(operation),
+        system_nexus_type_expr(&operation.descriptor_output_ref),
+    )
 }
 
 /// Renders the mixins that turn System Nexus operations into operation-specific

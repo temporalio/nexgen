@@ -353,6 +353,21 @@ integrations provide `WorkflowInstance.ScheduleSystemNexusOperationAsync` for
 generated terminal methods to call directly. TypeScript integrations pass a
 direct scheduling callback to `dispatchSystemNexusSpecificInterceptors`.
 
+Python's client target emits `client/_system_nexus_interceptor.py` with an
+operation-specific dispatcher, forwarding base, and terminal. Client hooks use a
+`start_` prefix and accept a typed SDK
+`StartNexusOperationInput[Request, Response]`, returning a client
+`NexusOperationHandle[Response]`. The envelope keeps the request, result type,
+RPC options, headers, and retry identity together. Interceptors that retry
+should forward the same input, or a dataclass copy, so the Store can deduplicate
+writes whose responses were lost.
+
+SDK client integrations call the generated `_start_system_nexus_operation`
+dispatcher and supply the terminal's method of the same name. The terminal
+forwards the input unchanged to that direct-start primitive; it does not rebuild
+the envelope or enter generic Nexus start or result interception. Emitting the
+hooks does not by itself wire them into the SDK's client outbound chain.
+
 Dispatch rejects services and operations outside the generated bindings. .NET
 also rejects operations with generic request or response models because their
 operation-specific interception is not yet supported. See
@@ -884,18 +899,22 @@ return CreateJobResult(job=Job(job_id=result.job_id), created=result.created)
 optional.
 
 ```wit
-/// @nexus.operation "close-stream"
-/// @nexus.close
-close: func();
+resource session {
+  constructor(id: string);
+
+  /// @nexus.operation "close-session"
+  /// @nexus.close
+  close: func();
+}
 ```
 
 ```python
-async with client.create_stream(id="turns", body_type=Turn) as stream:
-    await stream.publish(records=[AppendRecord(body=Turn(role="user"))])
+async with client.create_session(id="s1") as session:
+    await use_session(session)
 ```
 
-A call that returns the resource returns a `ResourceCall`, such as
-`ResourceCall[Stream[Turn]]`. Await it for the resource, or enter it with
+A call that returns the resource returns a `ResourceContextManager`, such as
+`ResourceContextManager[Session]`. Await it for the resource, or enter it with
 `async with`. Only Python closes a resource this way.
 
 ### Variadic Items
@@ -2497,7 +2516,7 @@ the method. Remove such a method instead. Go refuses a method omitted for
 ```wit
 /// @nexus.operation "read-records"
 /// @nexus.api-omit targets="workflow"
-read: func(from-offset: option<list<u8>>) -> read-records-response;
+read: func(after-offset: option<list<u8>>) -> read-records-response;
 ```
 
 ---
@@ -2617,12 +2636,12 @@ becomes the marked case. An enum has at most one fallback case, and the
 directive takes no arguments.
 
 ```wit
-/// @nexus.proto "temporal.api.enums.v1.StreamStatus"
-enum stream-status {
+/// @nexus.proto "temporal.api.enums.v1.StreamIdConflictPolicy"
+enum stream-id-conflict-policy {
   /// @nexus.fallback
-  stream-status-unspecified,
-  stream-status-open,
-  stream-status-closed,
+  stream-id-conflict-policy-unspecified,
+  stream-id-conflict-policy-fail,
+  stream-id-conflict-policy-use-existing,
 }
 ```
 
@@ -2905,6 +2924,10 @@ is emitted as written and has access to `request` and `result` variables.
 Helpers used by the expression must be available to the generated code. Go
 expressions must return `(T, error)`.
 
+Freestanding Python resource creation functions also provide `nexus_client`, the
+Nexus client used for the call. Generic resources provide their runtime type
+arguments, such as `body_type` for `body-t`.
+
 In Java, an unqualified helper call such as
 `java="toHandle(request.getWorkflowId(), result.getRunId())"` is resolved
 relative to `--support-package`. Qualified calls and other expressions are
@@ -2958,22 +2981,17 @@ target that has the method gets them, and `targets="client"` keeps them out of
 Workflow code. With `targets="client"`, the Workflow `<method>` stays the one
 call.
 
+The [catalog fixture](advanced/samples/inputs/page-poll.wit) puts the next
+request in each page. Its helper returns `None` when that request is absent.
+
 ```wit
-/// @nexus.operation name="ReadRecords"
-/// @nexus.poll python="next_read_request"
-read-records: func(request: read-records-request) -> read-records-response;
+/// @nexus.poll python="next_page_request"
+list-pages: func(request: page-request) -> page;
 ```
 
 ```python
-def next_read_request(request, response):
-    if response.done:
-        return None
-    # A read that doesn't wait stops at the newest Record.
-    if not response.records and not request.wait:
-        return None
-    return dataclasses.replace(
-        request, from_offset=response.last_offset or request.from_offset
-    )
+def next_page_request(_request, response):
+    return response.next
 ```
 
 With `items="<field>"`, nexgen also generates `iter_<name>_items` on the client
@@ -2990,6 +3008,9 @@ list field `<field>` of each response. It returns a `PollIterator`, whose
 - After a page's last item, it is the page helper's request. It is `None` when
   the page helper returns `None`.
 
+Streams read after an opaque offset. Their resume helper passes the Record's
+offset unchanged.
+
 ```wit
 /// @nexus.poll python="next_read_request" items="records"
 ///   python-resume="resume_read_request"
@@ -2998,12 +3019,12 @@ read-records: func(request: read-records-request) -> read-records-response;
 
 ```python
 def resume_read_request(request, item):
-    return dataclasses.replace(request, from_offset=item.offset)
+    return dataclasses.replace(request, after_offset=item.offset)
 ```
 
 To resume, pass the fields of a saved `next_request` to the item iterator. A
 resource method's iterator takes only the method's parameters, such as
-`from_offset` of the Stream's `read`.
+`after_offset` of the Stream's `read`.
 
 The Python SDK’s Stream continuation and resume helpers are in
 [its support module](advanced/sdk/python/temporalio/nexus/system/_support.py).

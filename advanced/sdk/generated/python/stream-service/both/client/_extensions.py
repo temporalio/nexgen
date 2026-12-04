@@ -20,7 +20,6 @@ from ..models import (
     StreamRef,
 )
 from ._resources.stream import Stream
-from .._resource_context_manager import resource_context_manager
 
 
 _NexusServiceT = typing.TypeVar("_NexusServiceT")
@@ -118,7 +117,6 @@ class StreamServiceClientExtension(abc.ABC):
         return resource
 
     @typing.overload
-    @resource_context_manager
     async def create_stream(
         self,
         *,
@@ -131,7 +129,6 @@ class StreamServiceClientExtension(abc.ABC):
     ) -> Stream[BodyT]: ...
 
     @typing.overload
-    @resource_context_manager
     async def create_stream(
         self,
         *,
@@ -143,7 +140,6 @@ class StreamServiceClientExtension(abc.ABC):
         rpc_timeout: datetime.timedelta | None = None,
     ) -> Stream[object]: ...
 
-    @resource_context_manager
     async def create_stream(
         self,
         *,
@@ -156,8 +152,9 @@ class StreamServiceClientExtension(abc.ABC):
     ) -> Stream[typing.Any]:
         """
         Args:
-            id: The Stream id, 1 to 4096 bytes.
-            store: The registered name of the Store. If empty, the SDK picks a Store.
+            id: The Stream id. It must not be empty.
+            store: If empty, the SDK uses its Store selector or the only registered
+                Store.
             id_conflict_policy: What the create does if the Stream already exists.
                 Unspecified means fail.
         """
