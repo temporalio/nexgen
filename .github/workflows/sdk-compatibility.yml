@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        language: [go, python, typescript, dotnet]
+        language: [go, python, typescript, dotnet, java]
     steps:
       - name: Check out nexgen
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -53,3 +53,6 @@ jobs:
           path: |
             target/validate-logs/sdk-${{ matrix.language }}.log
             target/sdk-validation/${{ matrix.language }}-*/.nexgen-test-results/
+            target/sdk-validation/java-*/temporal-sdk/build/reports/tests/
+            target/sdk-validation/java-*/temporal-sdk/build/test-results/
+            target/sdk-validation/java-*/temporal-serviceclient/build/test-results/

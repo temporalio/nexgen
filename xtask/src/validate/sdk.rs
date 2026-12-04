@@ -22,7 +22,7 @@ const LOCAL_SERVER_OVERRIDES: &[&str] = &[
 ];
 
 pub(super) fn validate(root: &Path, language: &str, log: &mut ValidationLog) -> Result<()> {
-    if !["go", "python", "typescript", "dotnet"].contains(&language) {
+    if !["go", "python", "typescript", "dotnet", "java"].contains(&language) {
         return Err(invalid(format!("unsupported SDK language {language:?}")));
     }
     let root = io_at(root, root.canonicalize())?;
@@ -124,6 +124,14 @@ pub(super) fn validate(root: &Path, language: &str, log: &mut ValidationLog) -> 
     if language == "go" {
         return validate_go(&root, &checkout, &reports, &mut runner);
     }
+    if language == "java" {
+        stage_wit(
+            &root,
+            &checkout.join("temporal-sdk/src/main/nexus"),
+            "workflow-service.wit",
+        )?;
+        return validate_java(&checkout, &binary, &mut runner);
+    }
     let core = checkout.join(match language {
         "python" => "temporalio/bridge/sdk-core",
         "typescript" => "packages/core-bridge/sdk-core",
@@ -142,6 +150,40 @@ pub(super) fn validate(root: &Path, language: &str, log: &mut ValidationLog) -> 
         "dotnet" => validate_dotnet(&checkout, &reports, &mut runner),
         _ => unreachable!(),
     }
+}
+
+fn validate_java(checkout: &Path, binary: &Path, runner: &mut Runner<'_>) -> Result<()> {
+    runner.run(
+        checkout,
+        "./gradlew",
+        &[
+            ":temporal-sdk:generateNexusSystemApi",
+            &format!("-PnexgenBinary={}", binary.display()),
+            "--console=plain",
+        ],
+    )?;
+    runner.run(
+        checkout,
+        "./gradlew",
+        &[
+            ":temporal-sdk:test",
+            "--tests",
+            "io.temporal.workflow.nexus.*",
+            "--tests",
+            "io.temporal.workflow.TypedWorkflowMethodCaptureTest",
+            "--tests",
+            "io.temporal.workflow.TemporalModelConvertersTest",
+            "--tests",
+            "io.temporal.internal.nexus.system.*",
+            "--tests",
+            "io.temporal.internal.payload.storage.ExternalStorageRunnerTest",
+            ":temporal-serviceclient:test",
+            "--tests",
+            "io.temporal.internal.payload.visitor.SystemNexusPayloadTest",
+            "-PtestServer=dev-server",
+            "--console=plain",
+        ],
+    )
 }
 
 fn validate_go(
@@ -522,6 +564,13 @@ mod tests {
                     "src/Temporalio/Nexus/SystemNexus/TemporalWorkflowContext.cs",
                     "src/Temporalio/Nexus/SystemNexus/WorkflowServiceSerializationContexts.cs",
                     "src/Temporalio/Nexus/SystemNexus/WorkflowServiceStorageTargets.cs",
+                ][..],
+            ),
+            (
+                "java",
+                &[
+                    "temporal-sdk/src/main/java/io/temporal/internal/nexus/system/TemporalModelConverters.java",
+                    "temporal-sdk/src/test/java/io/temporal/workflow/nexus/WorkflowOperationCompilerTest.java",
                 ][..],
             ),
         ] {

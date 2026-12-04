@@ -100,11 +100,11 @@ JSON Schema `--namespace` option are unaffected.
 
 ## Integrating a Support Package
 
-For **WIT** generation in Go, Python, TypeScript, and .NET, pass one
+For **WIT** generation in Go, Java, Python, TypeScript, and .NET, pass one
 `--support-package` value on the language subcommand, even if that particular
 input does not use support helpers. It identifies code
 **you maintain in your project**; nexgen neither reads it nor copies it into the
-output. Java does not consume user support, and JSON Schema generation does not
+output. Java names a user-owned helper class. JSON Schema generation does not
 require this option (its generated JSON runtime helpers are unrelated).
 
 The package must be importable when the generated code is compiled or run.
@@ -172,9 +172,10 @@ generated files are preserved.
 The repository's workflow-service and stream-service fixtures use the actual SDK
 package paths and support code, not standalone sample adaptations. Their WIT and
 companion support changes live under [`advanced/sdk/`](advanced/sdk/README.md).
-Run `cargo validate sdk-go`, `sdk-python`, `sdk-typescript`, or `sdk-dotnet` to
-regenerate inside an SDK checkout and execute native workflow-service tests.
-Python also regenerates and tests the stream client and workflow APIs.
+Run `cargo validate sdk-go`, `sdk-python`, `sdk-typescript`, `sdk-dotnet`, or
+`sdk-java` to regenerate inside an SDK checkout and execute native
+workflow-service tests. Python also regenerates and tests the stream client and
+workflow APIs.
 
 With `--system-nexus`, Go bindings use SDK `internal` APIs and prefix
 package-level declarations with `SystemNexus_` (exported) or `systemnexus_`
@@ -1918,6 +1919,7 @@ below, such as protobuf bindings, function signatures, and conflicting options.
 | `@nexus.output-transform`               | freestanding function                                                                         |
 | `@nexus.flatten-in-api`                 | record, record field                                                                          |
 | `@nexus.flattened-type`                 | record field                                                                                  |
+| `@nexus.merge-from-function`            | record field                                                                                  |
 | `@nexus.function`                       | type alias, record field                                                                      |
 | `@nexus.function-args`                  | freestanding function                                                                         |
 | `@nexus.add-rpc-compatible-with`        | type alias                                                                                    |
@@ -1994,10 +1996,11 @@ The catalog currently declares these restrictions:
 | --------------------------------------- | -------------------- | ----------------------- |
 | `@nexus.namespace`                      | dotnet, go           | not required by catalog |
 | `@nexus.facade`                         | go                   | required                |
-| `@nexus.operations-class`               | dotnet               | required                |
+| `@nexus.operations-class`               | dotnet, java         | required                |
 | `@nexus.delay-load-temporalio-workflow` | none                 | required                |
 | `@nexus.poll`                           | python               | required                |
-| `@nexus.context-propagation`            | go                   | required                |
+| `@nexus.context-propagation`            | go, java             | required                |
+| `@nexus.merge-from-function`            | java                 | not required by catalog |
 
 <!-- annotation-availability:end -->
 
@@ -2416,7 +2419,7 @@ Here the WIT field `workflow` maps to proto field `workflow_type`.
 ### @nexus.name
 
 **Placement:** Record field **Syntax:**
-`@nexus.name go="<name>" python="<name>" typescript="<name>" dotnet="<name>"`
+`@nexus.name go="<name>" python="<name>" typescript="<name>" dotnet="<name>" java="<name>"`
 
 Overrides the generated field name for individual target languages. Languages
 without an override continue to use the WIT field name.
@@ -2655,7 +2658,9 @@ Go and Java ignore the directive. nexgen refuses it on an enum without
 `@nexus.experimental`
 
 Adds an experimental API warning to the generated declaration's documentation.
-The directive takes no arguments. Mark declarations individually; marking an
+Java emits `@io.temporal.common.Experimental` on the declaration instead,
+including generated operation overloads and their synthesized options types. The
+directive takes no arguments. Mark declarations individually; marking an
 interface does not implicitly mark its types. For variants, the warning belongs
 to the variant declaration, not its individual cases, in Python, TypeScript, and
 Go. In .NET, the warning appears on both the variant's base record and each
@@ -2697,12 +2702,13 @@ signal-with-start-workflow: func(...) -> ...;
 Python emits the docs of a resource and its methods as docstrings. The other
 targets don't emit them yet.
 
-Variant documentation is emitted by Python, TypeScript, Go, and .NET; Java does
-not currently generate WIT variants. Python emits an attribute docstring after
-the variant type alias, comments beside tagged-tuple cases, and class docstrings
-on protobuf oneof-backed cases. TypeScript emits JSDoc on the union and its
-branches; Go emits godoc on the interface and case structs; .NET emits XML
-documentation on the base record and nested case records.
+Variant documentation is emitted by Python, TypeScript, Go, and .NET; Java
+generates tagged variant classes without variant documentation. Python emits an
+attribute docstring after the variant type alias, comments beside tagged-tuple
+cases, and class docstrings on protobuf oneof-backed cases. TypeScript emits
+JSDoc on the union and its branches; Go emits godoc on the interface and case
+structs; .NET emits XML documentation on the base record and nested case
+records.
 
 ```wit
 /// @nexus.doc "Where to send a notification."
@@ -2735,24 +2741,26 @@ signal-with-start-workflow: func(...) -> ...;
 ### @nexus.context-propagation
 
 **Placement:** Operation (function) **Syntax:**
-`@nexus.context-propagation go="request.headers"`
+`@nexus.context-propagation go="request.headers" java="request.headers"`
 
-Enables outbound workflow context propagation for a Go System Nexus operation
-generated into `go.temporal.io/sdk/internal`. It requires `--targets workflow`
-and a protobuf-backed request record. The Go backend ignores this directive when
+Enables outbound workflow context propagation for Java and Go System Nexus
+operations. In Go this applies to operations generated into
+`go.temporal.io/sdk/internal` and requires `--targets workflow` and a
+protobuf-backed request record. The Go backend ignores this directive when
 generating into any other package because header injection calls the SDK's
-private helpers. Operations bound to resource methods are not supported because
-those methods bypass the typed interceptor chain.
+private helpers. Go operations bound to resource methods are not supported
+because those methods bypass the typed interceptor chain.
 
-The value is a checked WIT field path, not a Go expression. Its root must be the
-operation's input parameter name, and it must select a direct field of that
-record. Input record aliases are supported; nested paths are not. Nexgen
-resolves the WIT field identity before applying `@nexus.proto-field` and
+The value is a checked WIT field path, not a target-language expression. Its
+root must be the operation's input parameter name, and it must select a direct
+field of that record. Input record aliases are supported; nested paths are not.
+Nexgen resolves the WIT field identity before applying `@nexus.proto-field` and
 `@nexus.name` mappings, so the path uses authored WIT names.
 
 The selected field must use `@nexus.api-omit`. Its Go binding must accept
-`map[string]*commonpb.Payload`; the Go compiler checks that binding. For
-example, using the Temporal `header` binding:
+`map[string]*commonpb.Payload`; its Java binding must accept
+`Map<String, io.temporal.api.common.v1.Payload>`. The target compiler checks
+that binding. For example, using the Temporal `header` binding:
 
 ```wit
 /// @nexus.proto "temporal.api.workflowservice.v1.SignalWithStartWorkflowExecutionRequest"
@@ -2762,23 +2770,31 @@ record signal-with-start-workflow-request {
   headers: option<header>,
 }
 
-/// @nexus.context-propagation go="request.headers"
+/// @nexus.context-propagation go="request.headers" java="request.headers"
 signal-with-start-workflow: func(
   request: signal-with-start-workflow-request,
 ) -> signal-with-start-workflow-response;
 ```
 
-The public function creates a fresh header map before the typed interceptor
-chain. Interceptors read and modify it with `interceptor.WorkflowHeader(ctx)`.
-The terminal calls the configured propagators' `InjectFromWorkflow` methods with
-the forwarded context, then assigns the map to the selected request field before
-encoding or scheduling. Injection errors resolve the returned workflow `Future`
-with an error and do not schedule an operation. Interceptor-supplied headers are
-preserved unless a propagator overwrites the same key.
+In Go, the public function creates a fresh header map before the typed
+interceptor chain. Interceptors read and modify it with
+`interceptor.WorkflowHeader(ctx)`. The terminal calls the configured
+propagators' `InjectFromWorkflow` methods with the forwarded context, then
+assigns the map to the selected request field before encoding or scheduling.
+Injection errors resolve the returned workflow `Future` with an error and do not
+schedule an operation. Interceptor-supplied headers are preserved unless a
+propagator overwrites the same key.
+
+In Java, the generated typed terminal copies the intercepted request and invokes
+its SDK-owned `propagateSystemNexusHeaders` helper with the existing header map
+and the operation's serialization context. The helper merges configured context
+propagators using normal SDK precedence and per-producer codec opt-in. Existing
+wire-ready headers are preserved without another conversion or codec layer.
+Operations without the directive do not invoke this helper.
 
 These are Temporal payload headers inside the operation request, not Nexus
 transport headers. The directive does not enable inbound extraction or response
-propagation. Use `go=` in multi-language inputs to keep it inactive for other
+propagation. Use language-qualified arguments to keep it inactive for other
 backends.
 
 ---
@@ -2858,12 +2874,20 @@ The referenced helper must be available from the package specified by
 `@nexus.storage-target python="<support-helper>"`
 
 Supplies a support helper that identifies the destination workflow for external
-storage routing. Supported by Python, TypeScript, Go, and .NET. The generated
-operation registry exposes the helper as `storage_target` in Python and
-`StorageTarget` / `storageTarget` in the other languages. It receives the actual
-generated request model and returns the SDK's storage target identity:
+storage routing. Supported by Python, TypeScript, Go, .NET, and Java. The
+generated operation registry exposes the helper as `storage_target` in Python
+and `StorageTarget` / `storageTarget` in the other languages. It receives the
+actual generated request model and returns the SDK's storage target identity:
 `StorageDriverWorkflowInfo` in Python and Go, `StorageDriverTargetInfo` in
 TypeScript, or `IStorageDriverTargetInfo` in .NET.
+
+Java emits `SystemNexusOperations.storageTarget(service, operation, request)`,
+returning `StorageDriverTargetInfo`. For protobuf-backed requests, the helper
+receives the protobuf request rather than decoding its embedded user payloads
+into the native model. The Java SDK calls it on the system request envelope
+before offloading nested payloads. The helper can return a
+`StorageDriverWorkflowInfo` containing the destination namespace, workflow ID,
+and workflow type, with a null run ID for signal-with-start.
 
 Use this alongside `@nexus.serialization-context` when embedded user payloads
 are sent to another workflow. The SDK preserves the storing client or worker
@@ -2903,6 +2927,11 @@ expressions must return `(T, error)`.
 Freestanding Python resource creation functions also provide `nexus_client`, the
 Nexus client used for the call. Generic resources provide their runtime type
 arguments, such as `body_type` for `body-t`.
+
+In Java, an unqualified helper call such as
+`java="toHandle(request.getWorkflowId(), result.getRunId())"` is resolved
+relative to `--support-package`. Qualified calls and other expressions are
+emitted as written.
 
 ```wit
 /// @nexus.output-transform
@@ -3154,3 +3183,11 @@ records, and type parameters backed by the supported Payload/Payloads carriers
 are preserved. Linked records are validated but not edited; missing fields there
 must be fixed in the dependency package. Reconciliation completes before the
 output is written, and rerunning it on complete WIT leaves the model unchanged.
+
+## Formatting Java Output
+
+`--format` runs `google-java-format` from `PATH` on Java files under the output
+directory, including neighboring handwritten Java files. Install the formatter
+before generating; nexgen does not download it. The repository pins version
+1.24.0 through mise. Sample regeneration uses the shared post-generation
+formatting stage.

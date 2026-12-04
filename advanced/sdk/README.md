@@ -2,7 +2,7 @@
 
 `workflow-service.wit` and `stream-service.wit` are SDK-native fixtures. Do not
 make them independently executable as samples. Validate their generated APIs and
-behavior inside the actual SDKs. Workflow-service tests run in all four SDKs;
+behavior inside the actual SDKs. Workflow-service tests run in all five SDKs;
 stream runtime tests run only in Python. .NET and TypeScript also have stream
 review snapshots.
 
@@ -15,6 +15,7 @@ cargo validate sdk-go --verbose
 cargo validate sdk-python --verbose
 cargo validate sdk-typescript --verbose
 cargo validate sdk-dotnet --verbose
+cargo validate sdk-java --verbose
 ```
 
 Each stage builds the current nexgen source with `advanced`, then generates and
@@ -106,6 +107,16 @@ that revision the shared baseline.
 | Python     | System Nexus and native stream suites                                  | Protobuf round trips, converters/codecs, destination storage routing, stream client/activity/workflow operations, stores, replay |
 | TypeScript | `packages/test/src/test-integration-system-nexus.cloud-unavailable.ts` | Generated public API, interceptor routing, target context, destination storage routing, replay                                   |
 | .NET       | System Nexus and concurrent destination-storage tests                  | Signal-with-start, target serialization context, codecs, replay, interceptor routing, destination storage routing                |
+
+Java regenerates through the SDK's `generateNexusSystemApi` Gradle task and runs
+the native Nexus workflow, converter, payload traversal, and external storage
+tests with the SDK's managed dev-server profile. Additional tests under
+`java/temporal-sdk/src/test/java/` compile typed overloads against the actual
+`Workflow` facade. Storage routing is exercised by the SDK-owned real-server
+tests. The concurrent-destination tests route payloads to separate destination
+drivers and verify their references, store contexts, retrieval, and replay
+isolation, alongside batch codecs. Native reports remain in the SDK's
+`temporal-sdk/build/` and `temporal-serviceclient/build/` directories.
 
 Python selects `tests/nexus/test_temporal_system_nexus.py`,
 `tests/nexus/test_streams.py`, `tests/nexus/test_streams_with_worker.py`,

@@ -10,3 +10,6 @@
 [submodule "sdk-typescript"]
 	path = advanced/sdk/repos/typescript
 	url = https://github.com/temporalio/sdk-typescript.git
+[submodule "advanced/sdk/repos/java"]
+	path = advanced/sdk/repos/java
+	url = https://github.com/temporalio/sdk-java.git

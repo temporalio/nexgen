@@ -83,6 +83,8 @@ enum ValidationLanguage {
     SdkTypescript,
     /// Regenerate and compile the .NET SDK in a fresh checkout.
     SdkDotnet,
+    /// Regenerate and test the Java SDK in a fresh checkout.
+    SdkJava,
 }
 
 impl From<ExampleLanguage> for Language {
@@ -145,6 +147,7 @@ impl From<ValidationLanguage> for validate::ValidationLanguage {
             ValidationLanguage::SdkPython => Self::SdkPython,
             ValidationLanguage::SdkTypescript => Self::SdkTypescript,
             ValidationLanguage::SdkDotnet => Self::SdkDotnet,
+            ValidationLanguage::SdkJava => Self::SdkJava,
         }
     }
 }
