@@ -92,14 +92,6 @@ released nexgen and API definitions. The
 [contributor guide](../../CONTRIBUTING.md#coordinating-sdk-changes) describes
 the SDK PR and release coordination process.
 
-Java's baseline is
-[SDK PR #3249](https://github.com/temporalio/sdk-java/pull/3249), stacked on
-[#3154](https://github.com/temporalio/sdk-java/pull/3154), including the
-generated terminal hooks and destination storage routing. Its support copy lives
-under `java/temporal-sdk/src/main/java/`. Java review snapshots use
-`generated/java/workflow-service/workflow/` to match the SDK's
-`io.temporal.workflow` package.
-
 Fresh submodule initialization checks out the recorded Git pointer. For an
 already initialized submodule, validation uses its checked-out committed `HEAD`
 without modifying it. To test a different baseline, fetch and check out the

@@ -1,2 +1,3 @@
-Add Java WIT models, protobuf transfer conversion, workflow APIs, resources, and System Nexus interceptor hooks.
-Java workflow APIs use mandatory options for non-callable fields and resolve declared defaults and sources at invocation, including the calling workflow's task queue for signal-with-start.
+Generate Java models, resources, and workflow APIs from WIT, with protobuf transfer converters, typed method references and name-based overloads, and generated options for record-input operations.
+Add Java `@nexus.merge-from-function` hooks so typed workflow calls can resolve request fields from callable metadata. Signal-with-start can derive its workflow ID from the bound workflow reference and defaults to the calling workflow's task queue.
+Generate typed Java System Nexus interceptors with context propagation and destination storage routing. Run `cargo validate sdk-java` to exercise the generated API in the Java SDK.
