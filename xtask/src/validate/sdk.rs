@@ -570,7 +570,6 @@ mod tests {
                 "java",
                 &[
                     "temporal-sdk/src/main/java/io/temporal/internal/nexus/system/TemporalModelConverters.java",
-                    "temporal-sdk/src/test/java/io/temporal/workflow/nexus/GeneratedSystemNexusApiTest.java",
                     "temporal-sdk/src/test/java/io/temporal/workflow/nexus/WorkflowOperationCompilerTest.java",
                 ][..],
             ),

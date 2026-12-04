@@ -112,11 +112,11 @@ Java regenerates through the SDK's `generateNexusSystemApi` Gradle task and runs
 the native Nexus workflow, converter, payload traversal, and external storage
 tests with the SDK's managed dev-server profile. Additional tests under
 `java/temporal-sdk/src/test/java/` compile typed overloads against the actual
-`Workflow` facade and verify annotations and generated storage-target dispatch.
-The concurrent-destination tests assert the storage selector's workflow ID,
-type, namespace, and absent run ID, alongside batch codecs and replay. Native
-reports remain in the SDK's `temporal-sdk/build/` and
-`temporal-serviceclient/build/` directories.
+`Workflow` facade. Storage routing is exercised by the SDK-owned real-server
+tests. The concurrent-destination tests route payloads to separate destination
+drivers and verify their references, store contexts, retrieval, and replay
+isolation, alongside batch codecs. Native reports remain in the SDK's
+`temporal-sdk/build/` and `temporal-serviceclient/build/` directories.
 
 Python selects `tests/nexus/test_temporal_system_nexus.py`,
 `tests/nexus/test_streams.py`, `tests/nexus/test_streams_with_worker.py`,
