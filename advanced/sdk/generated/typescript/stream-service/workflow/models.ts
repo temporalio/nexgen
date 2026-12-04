@@ -679,9 +679,10 @@ export interface LocalActivityProducer {
   workflowId: string;
   runId: string;
   /**
-   * The original scheduling task's id. Retries retain it across Workflow timers.
+   * The sequence number of the command that first scheduled the Local Activity. Retries
+   * retain it across Workflow timers.
    */
-  workflowTaskId: Long;
+  seq: number;
   activityId: string;
   attempt: LocalActivityAttempt;
 }
@@ -705,11 +706,7 @@ function localActivityProducerFromProto(
       "LocalActivityProducer",
       "runId",
     ),
-    workflowTaskId: requiredField(
-      proto.workflowTaskId ?? Long.ZERO,
-      "LocalActivityProducer",
-      "workflowTaskId",
-    ),
+    seq: requiredField(proto.seq ?? 0, "LocalActivityProducer", "seq"),
     activityId: requiredField(
       proto.activityId === "" ? undefined : proto.activityId,
       "LocalActivityProducer",
@@ -728,11 +725,7 @@ function localActivityProducerToProto(
     namespace: requiredField(model.namespace, "LocalActivityProducer", "namespace"),
     workflowId: requiredField(model.workflowId, "LocalActivityProducer", "workflowId"),
     runId: requiredField(model.runId, "LocalActivityProducer", "runId"),
-    workflowTaskId: requiredField(
-      model.workflowTaskId,
-      "LocalActivityProducer",
-      "workflowTaskId",
-    ),
+    seq: requiredField(model.seq, "LocalActivityProducer", "seq"),
     activityId: requiredField(model.activityId, "LocalActivityProducer", "activityId"),
     attempt: localActivityAttemptToProto(
       requiredField(model.attempt, "LocalActivityProducer", "attempt"),
