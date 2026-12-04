@@ -5,6 +5,31 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.15] - 2026-12-04
+
+### Added
+
+- Generate Java models, resources, and workflow APIs from WIT, with protobuf transfer converters, typed method references and name-based overloads, and generated options for record-input operations.
+- Add Java `@nexus.merge-from-function` hooks so typed workflow calls can resolve request fields from callable metadata. Signal-with-start can derive its workflow ID from the bound workflow reference and defaults to the calling workflow's task queue.
+- Generate typed Java System Nexus interceptors with context propagation and destination storage routing. Run `cargo validate sdk-java` to exercise the generated API in the Java SDK.
+- Generate operation-specific Python System Nexus client outbound interceptor hooks using typed Nexus input envelopes and operation handles, preserving call options, generic response types, and retry identity.
+
+### Changed
+
+- Let Go report invalid System Nexus helpers and duplicate generated names.
+- Use `after_offset` to resume Stream reads after the last Record. Empty pages keep the same offset.
+- Give Workflow producers a task id so a later task cannot supersede an earlier task’s Records.
+
+### :boom: Breaking Changes
+
+- Generating Java from WIT now requires `--support-package` to name your helper class. Java JSON Schema generation does not require this flag.
+
+### Fixed
+
+- Correct Python poll iterator documentation for continuation and resume.
+- Go models pass the value of an optional generic payload field, such as `SourceContext`, to the data converter, not a pointer to it. A `[]byte` or proto message value now uses its own payload converter, and a payload with that encoding from another invocation decodes without an error.
+- A resource returned from a proto response keeps `false` from a field without presence, such as `created` of a Stream create, in place of `None` or `null`. The result model now requires such a field, so Python and TypeScript reject an empty required string.
+
 ## [0.2.14] - 2026-11-25
 
 ### Added
