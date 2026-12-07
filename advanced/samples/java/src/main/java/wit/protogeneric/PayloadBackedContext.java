@@ -67,6 +67,8 @@ public final class PayloadBackedContext<T> {
       io.temporal.common.converter.DataConverter converter,
       java.lang.reflect.Type modelType) {
     Builder<T> builder = PayloadBackedContext.<T>newBuilder();
+    if (!proto.hasDetails())
+      throw new IllegalArgumentException("missing required field PayloadBackedContext.details");
     builder.setDetails(
         (T)
             converter.fromPayload(

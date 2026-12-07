@@ -91,13 +91,16 @@ public final class OnCompleteRequest<T, U> {
       io.temporal.common.converter.DataConverter converter) {
     io.temporal.api.notificationservice.v1.OnCompleteRequest.Builder proto =
         io.temporal.api.notificationservice.v1.OnCompleteRequest.newBuilder();
-    if (this.result != null) {
-      if (this.result.getTag() == wit.notificationservice.OnCompleteRequestResult.Tag.SUCCESS)
-        proto.setSuccess(converter.toPayload(((T) this.result.getValue())).get());
-      if (this.result.getTag() == wit.notificationservice.OnCompleteRequestResult.Tag.FAILURE)
-        proto.setFailure(
-            support.TemporalModelConverters.failureToProto(
-                converter, ((RuntimeException) this.result.getValue())));
+    if (this.result == null)
+      throw new IllegalStateException("missing required field OnCompleteRequest.result");
+    if (this.result.getTag() == wit.notificationservice.OnCompleteRequestResult.Tag.SUCCESS)
+      proto.setSuccess(converter.toPayload(((T) this.result.getValue())).get());
+    if (this.result.getTag() == wit.notificationservice.OnCompleteRequestResult.Tag.FAILURE) {
+      if (this.result.getValue() == null)
+        throw new IllegalStateException("missing required field OnCompleteRequest.result");
+      proto.setFailure(
+          support.TemporalModelConverters.failureToProto(
+              converter, ((RuntimeException) this.result.getValue())));
     }
     if (this.sourceContext != null)
       proto.setSourceContext(converter.toPayload((this.sourceContext)).get());
@@ -109,7 +112,7 @@ public final class OnCompleteRequest<T, U> {
       io.temporal.common.converter.DataConverter converter,
       java.lang.reflect.Type modelType) {
     Builder<T, U> builder = OnCompleteRequest.<T, U>newBuilder();
-    if (proto.hasSuccess())
+    if (proto.hasSuccess()) {
       builder.setResult(
           wit.notificationservice.OnCompleteRequestResult.success(
               (T)
@@ -118,10 +121,13 @@ public final class OnCompleteRequest<T, U> {
                       wit.notificationservice.NexgenRuntime.rawType(
                           wit.notificationservice.NexgenRuntime.argument(modelType, 0)),
                       wit.notificationservice.NexgenRuntime.argument(modelType, 0))));
-    if (proto.hasFailure())
+    } else if (proto.hasFailure()) {
       builder.setResult(
           wit.notificationservice.OnCompleteRequestResult.failure(
               support.TemporalModelConverters.failureFromProto(converter, proto.getFailure())));
+    } else {
+      throw new IllegalArgumentException("missing required field OnCompleteRequest.result");
+    }
     if (proto.hasSourceContext())
       builder.setSourceContext(
           (U)

@@ -1,0 +1,1 @@
+Java proto-backed models now reject a missing required oneof or generic payload carrier, and a generic `Payloads` carrier with more than one payload. Encoding a selected oneof case that holds `null` fails unless a generic carrier holds the case value.

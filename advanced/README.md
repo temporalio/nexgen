@@ -40,9 +40,11 @@ Each example starts with authored WIT under `advanced/samples/inputs/`.
 Checked-in generated output lives under
 `advanced/samples/python/wit/<example_name>/` and
 `advanced/samples/typescript/wit/<example-name>/`; Go output lives under
-`advanced/samples/go/<example-name>/` and .NET output lives under
-`advanced/samples/dotnet/wit/<example-name>/`. Language-specific tests live
-under each language's `tests/` directory where present.
+`advanced/samples/go/<example-name>/`, .NET output lives under
+`advanced/samples/dotnet/wit/<example-name>/`, and Java output lives under
+`advanced/samples/java/src/main/java/wit/<examplename>/`. Language-specific
+tests live under each language's `tests/` directory where present, and Java
+tests live under `java/src/test/java/`.
 
 [`samples/inputs/examples.toml`](samples/inputs/examples.toml) configures each
 input's languages, API targets, System Nexus bindings, and descriptors. API
@@ -82,10 +84,11 @@ directory once before generating its children.
 
 The linked `nexus:temporal-types` WIT package describes semantic types, while
 authored language-specific Temporal converters live in each sample project:
-`go/support/`, `python/temporal_support/`, `typescript/support/`, and
-`dotnet/TemporalSupport/`. `cargo build-examples` passes the appropriate
-`support_package` for each output; generated example directories may be safely
-replaced without deleting these authored helpers.
+`go/support/`, `python/temporal_support/`, `typescript/support/`,
+`dotnet/TemporalSupport/`, and `java/src/main/java/support/`.
+`cargo build-examples` passes the appropriate `support_package` for each output;
+generated example directories may be safely replaced without deleting these
+authored helpers.
 
 - [`user-service`](samples/inputs/user-service.wit): a small WIT-direct API
   showing the basic shape of an operation returning a resource and a resource
@@ -111,13 +114,13 @@ replaced without deleting these authored helpers.
   and priority.
 - [`notification-service`](samples/inputs/notification-service.wit): a
   proto-backed notification completion payload with generic source-context and
-  output values, generated for Python, .NET, and TypeScript.
+  output values, generated for Python, .NET, TypeScript, Go, and Java.
 - [`proto-oneof`](samples/inputs/proto-oneof.wit): proto-backed models with
   required and optional protobuf oneofs, including a generic `Payloads`-carried
-  case, generated for Python, .NET, and TypeScript.
+  case, generated for Python, .NET, TypeScript, Go, and Java.
 - [`proto-generic`](samples/inputs/proto-generic.wit): generic proto-backed
   models whose type parameters are carried by `Payload` fields through nested
-  records, generated for Python, .NET, and TypeScript.
+  records, generated for Python, .NET, TypeScript, Go, and Java.
 
 Rebuild the checked-in example outputs:
 

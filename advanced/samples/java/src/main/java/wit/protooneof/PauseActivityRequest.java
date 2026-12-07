@@ -170,10 +170,16 @@ public final class PauseActivityRequest {
     if (this.execution != null) proto.setExecution((this.execution).toProto(converter));
     if (this.identity != null) proto.setIdentity((this.identity));
     if (this.activity != null) {
-      if (this.activity.getTag() == wit.protooneof.ActivitySelection.Tag.ID)
+      if (this.activity.getTag() == wit.protooneof.ActivitySelection.Tag.ID) {
+        if (this.activity.getValue() == null)
+          throw new IllegalStateException("missing required field PauseActivityRequest.activity");
         proto.setId(((String) this.activity.getValue()));
-      if (this.activity.getTag() == wit.protooneof.ActivitySelection.Tag.TYPE)
+      }
+      if (this.activity.getTag() == wit.protooneof.ActivitySelection.Tag.TYPE) {
+        if (this.activity.getValue() == null)
+          throw new IllegalStateException("missing required field PauseActivityRequest.activity");
         proto.setType(((String) this.activity.getValue()));
+      }
     }
     if (this.reason != null) proto.setReason((this.reason));
     if (this.requestId != null) proto.setRequestId((this.requestId));
@@ -191,9 +197,11 @@ public final class PauseActivityRequest {
           wit.protooneof.WorkflowExecution.fromProto(
               proto.getExecution(), converter, wit.protooneof.WorkflowExecution.class));
     builder.setIdentity(proto.getIdentity());
-    if (proto.hasId()) builder.setActivity(wit.protooneof.ActivitySelection.id(proto.getId()));
-    if (proto.hasType())
+    if (proto.hasId()) {
+      builder.setActivity(wit.protooneof.ActivitySelection.id(proto.getId()));
+    } else if (proto.hasType()) {
       builder.setActivity(wit.protooneof.ActivitySelection.type(proto.getType()));
+    }
     builder.setReason(proto.getReason());
     builder.setRequestId(proto.getRequestId());
     return builder.build();

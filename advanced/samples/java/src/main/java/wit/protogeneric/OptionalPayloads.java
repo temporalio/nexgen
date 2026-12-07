@@ -71,6 +71,10 @@ public final class OptionalPayloads<U> {
       io.temporal.common.converter.DataConverter converter,
       java.lang.reflect.Type modelType) {
     Builder<U> builder = OptionalPayloads.<U>newBuilder();
+    if (proto.getDetails().getPayloadsCount() > 1)
+      throw new IllegalArgumentException(
+          "expected at most one payload in OptionalPayloads.details, found "
+              + proto.getDetails().getPayloadsCount());
     if (proto.hasDetails())
       builder.setDetails(
           (U)

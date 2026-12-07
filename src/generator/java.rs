@@ -448,6 +448,54 @@ struct WireField<'a> {
     message: &'a DescriptorProto,
 }
 
+/// The Temporal message that carries the value of a type parameter on the wire.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum PayloadCarrier {
+    Payload,
+    Payloads,
+}
+
+/// Returns the carrier when the wire sends a type parameter in a `Payload` or `Payloads`
+/// message.
+fn payload_carrier(ty: &PlannedType, wire: &PlannedType) -> Option<PayloadCarrier> {
+    if !matches!(ty.without_option(), TypeSpec::TypeParameter(_)) {
+        return None;
+    }
+    match wire.without_option() {
+        TypeSpec::External(ExternalTypeSpec::Proto(PlannedProtoType::Message(m))) => {
+            match m.proto.full_name.as_str() {
+                "temporal.api.common.v1.Payload" => Some(PayloadCarrier::Payload),
+                "temporal.api.common.v1.Payloads" => Some(PayloadCarrier::Payloads),
+                _ => None,
+            }
+        }
+        _ => None,
+    }
+}
+
+/// Returns true when the wire value must be present, because the field is not an `option`.
+fn required_on_wire(field: &RecordFieldSpec<PlannedFamily>) -> bool {
+    field.required && !matches!(field.field_type, TypeSpec::Option(_))
+}
+
+fn missing_required_field(exception: &str, description: &str) -> String {
+    format!(
+        "throw new {exception}({});",
+        literal(&format!("missing required field {description}"))
+    )
+}
+
+/// Renders a statement that rejects a `Payloads` carrier with more than one payload. Like the
+/// SDK, the decode accepts zero payloads as the default value.
+fn payload_count_check(indent: &str, payloads: &str, description: &str) -> String {
+    format!(
+        "{indent}if ({payloads}.getPayloadsCount() > 1) throw new IllegalArgumentException({} + {payloads}.getPayloadsCount());\n",
+        literal(&format!(
+            "expected at most one payload in {description}, found "
+        ))
+    )
+}
+
 // Match protoc's Java naming, including digit boundaries, reserved inherited
 // methods, and repeated-field Count/List accessor collisions.
 fn proto_field_name(field: &FieldDescriptorProto) -> String {
@@ -1057,7 +1105,20 @@ impl Context<'_> {
                     writeln!(out, "    {guard}proto.{method}{}({expr});", field.name()).unwrap();
                 }
                 Some(PlannedWireFieldBinding::VariantMembers { members, .. }) => {
-                    writeln!(out, "    if ({value} != null) {{").unwrap();
+                    let required = required_on_wire(f);
+                    let missing = missing_required_field(
+                        "IllegalStateException",
+                        &format!("{name}.{}", f.name.to_lower_camel_case()),
+                    );
+                    // A required oneof has no null value, so null must not encode as an
+                    // unset oneof.
+                    let indent = if required {
+                        writeln!(out, "    if ({value} == null) {missing}").unwrap();
+                        "    "
+                    } else {
+                        writeln!(out, "    if ({value} != null) {{").unwrap();
+                        "      "
+                    };
                     if let TypeSpec::Variant(v) = f.field_type.without_option() {
                         if let Some(variant) = self.spec.variant(&v.full_name) {
                             for case in &variant.cases {
@@ -1076,12 +1137,32 @@ impl Context<'_> {
                                             )
                                         })
                                         .unwrap_or("true".into());
-                                    writeln!(out, "      if ({value}.getTag() == {}.Tag.{}) proto.set{}({payload});", self.ty(&f.field_type).split('<').next().unwrap(), case.name.to_shouty_snake_case(), self.proto_field(proto, &member.wire_name).name()).unwrap();
+                                    let tag = format!(
+                                        "{value}.getTag() == {}.Tag.{}",
+                                        self.ty(&f.field_type).split('<').next().unwrap(),
+                                        case.name.to_shouty_snake_case()
+                                    );
+                                    let setter = format!(
+                                        "proto.set{}({payload});",
+                                        self.proto_field(proto, &member.wire_name).name()
+                                    );
+                                    // A payload carrier encodes null with the converter. Other
+                                    // members have no null value.
+                                    let nullable = case.payload.as_ref().is_none_or(|ty| {
+                                        payload_carrier(ty, &member.wire_type).is_some()
+                                    });
+                                    if nullable {
+                                        writeln!(out, "{indent}if ({tag}) {setter}").unwrap();
+                                    } else {
+                                        writeln!(out, "{indent}if ({tag}) {{\n{indent}  if ({value}.getValue() == null) {missing}\n{indent}  {setter}\n{indent}}}").unwrap();
+                                    }
                                 }
                             }
                         }
                     }
-                    out.push_str("    }\n");
+                    if !required {
+                        out.push_str("    }\n");
+                    }
                 }
                 None => (),
             }
@@ -1106,6 +1187,20 @@ impl Context<'_> {
                 };
                 let value = format!("proto.get{}{suffix}()", field.name());
                 let expr = self.from_wire(&f.field_type, wire_type, &value, params, field);
+                let description = format!("{name}.{}", f.name.to_lower_camel_case());
+                let carrier = payload_carrier(&f.field_type, wire_type);
+                if carrier.is_some() && required_on_wire(f) {
+                    writeln!(
+                        out,
+                        "    if (!proto.has{}()) {}",
+                        field.name(),
+                        missing_required_field("IllegalArgumentException", &description)
+                    )
+                    .unwrap();
+                }
+                if carrier == Some(PayloadCarrier::Payloads) {
+                    out.push_str(&payload_count_check("    ", &value, &description));
+                }
                 let condition = if !f.required && f.data.has_presence.unwrap_or(false) {
                     if field.repeated() {
                         format!("if (proto.get{}Count() > 0) ", field.name())
@@ -1127,9 +1222,12 @@ impl Context<'_> {
             {
                 if let TypeSpec::Variant(v) = f.field_type.without_option() {
                     if let Some(variant) = self.spec.variant(&v.full_name) {
+                        let mut decoded_member = false;
                         for case in &variant.cases {
                             if let Some(m) = members.iter().find(|m| m.wire_name == case.wire_name)
                             {
+                                let member = self.proto_field(proto, &m.wire_name);
+                                let member_value = format!("proto.get{}()", member.name());
                                 let payload = case
                                     .payload
                                     .as_ref()
@@ -1137,25 +1235,47 @@ impl Context<'_> {
                                         self.from_wire(
                                             ty,
                                             &m.wire_type,
-                                            &format!(
-                                                "proto.get{}()",
-                                                self.proto_field(proto, &m.wire_name).name()
-                                            ),
+                                            &member_value,
                                             params,
-                                            self.proto_field(proto, &m.wire_name),
+                                            member,
                                         )
                                     })
                                     .unwrap_or_default();
+                                let branch = if decoded_member { "} else if" } else { "if" };
+                                writeln!(out, "    {branch} (proto.has{}()) {{", member.name())
+                                    .unwrap();
+                                if case
+                                    .payload
+                                    .as_ref()
+                                    .and_then(|ty| payload_carrier(ty, &m.wire_type))
+                                    == Some(PayloadCarrier::Payloads)
+                                {
+                                    out.push_str(&payload_count_check(
+                                        "      ",
+                                        &member_value,
+                                        &format!("{name}.{}", m.wire_name.to_lower_camel_case()),
+                                    ));
+                                }
                                 writeln!(
                                     out,
-                                    "    if (proto.has{}()) builder.set{}({}.{}({payload}));",
-                                    self.proto_field(proto, &m.wire_name).name(),
+                                    "      builder.set{}({}.{}({payload}));",
                                     f.name.to_upper_camel_case(),
                                     self.named(&v.full_name, &v.name),
                                     ident(&case.name)
                                 )
                                 .unwrap();
+                                decoded_member = true;
                             }
+                        }
+                        if decoded_member {
+                            if required_on_wire(f) {
+                                let missing = missing_required_field(
+                                    "IllegalArgumentException",
+                                    &format!("{name}.{}", f.name.to_lower_camel_case()),
+                                );
+                                writeln!(out, "    }} else {{\n      {missing}").unwrap();
+                            }
+                            out.push_str("    }\n");
                         }
                     }
                 }
