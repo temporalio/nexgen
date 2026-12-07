@@ -2178,6 +2178,16 @@ branches. Adding an unhandled case to the SDK discriminator or the generated
 variant is therefore a compile-time error. Runtime errors still protect against
 invalid values passed from JavaScript.
 
+Java uses the variant's tagged class, such as `OutcomeValue.success(output)`.
+The containing record's `fromProto` decodes the oneof member that is set, and
+`toProto` sets the member for the variant tag. Decoding an unset required oneof
+throws `IllegalArgumentException`. Encoding a required variant field that is
+`null` throws `IllegalStateException`. A selected case that holds `null` also
+throws `IllegalStateException` if its member is not a generic `Payload` or
+`Payloads` carrier. A generic carrier encodes `null` with the data converter. An
+unset `option<variant>` decodes to `null`, and encoding `null` leaves the oneof
+unset.
+
 Other targets reject a reachable model containing a oneof they cannot convert.
 Unreachable declarations and omitted oneofs remain valid.
 
@@ -2213,14 +2223,14 @@ A language-specific field-level `@nexus.type` override replaces that field
 occurrence and therefore removes it from generic inference for that target.
 
 Type parameters are supported in proto-backed records in Python, .NET,
-TypeScript, and Go when a field or oneof member maps to Temporal's protobuf
-`Payload` or `Payloads` carrier. When decoding a parameterized Python model,
-concrete type arguments propagate through nested proto-backed records and become
-type hints for single-value `Payload` and `Payloads` fields. An unparameterized
-model decodes those fields as `typing.Any`. A generic `Payloads` carrier with an
-empty envelope decodes as `None`; more than one payload raises `ValueError` with
-the field name and payload count. Required carrier fields still require a wire
-envelope.
+TypeScript, Go, and Java when a field or oneof member maps to Temporal's
+protobuf `Payload` or `Payloads` carrier. When decoding a parameterized Python
+model, concrete type arguments propagate through nested proto-backed records and
+become type hints for single-value `Payload` and `Payloads` fields. An
+unparameterized model decodes those fields as `typing.Any`. A generic `Payloads`
+carrier with an empty envelope decodes as `None`; more than one payload raises
+`ValueError` with the field name and payload count. Required carrier fields
+still require a wire envelope.
 
 .NET generic proto-backed records declare an open generic transfer-type
 converter, such as `typeof(Request<,>.TransferTypeConverter)`, which the SDK
@@ -2244,6 +2254,19 @@ carrier envelopes return errors. A generic `Payloads` envelope accepts at most
 one payload; an empty envelope leaves the type argument's zero value. Ordinary
 Go callbacks use the default data converter for carrier values. With
 `--system-nexus`, they use the SDK-selected data converter instead.
+
+Java generic proto-backed records declare their converter with
+`@TransferTypeConvertible`. The SDK gives the requested model type to that
+converter. The converter decodes carrier fields as the concrete type arguments,
+also in nested records. For example,
+`OnCompleteRequest<RawValue, SourceContext>` keeps the successful output as a
+raw payload and decodes the source context as `SourceContext`. A model without
+type arguments decodes carrier values as `Object`. If a required carrier field
+is not on the wire, decoding throws `IllegalArgumentException`. A required
+carrier that holds `null` encodes as the data converter's null payload. Like the
+SDK, a `Payloads` carrier with no payload decodes as `null`. If a `Payloads`
+carrier holds more than one payload, decoding throws `IllegalArgumentException`
+with the field name and the payload count.
 
 TypeScript retains model type parameters on the default transfer-converter
 methods. Generic proto-backed models also export a
@@ -2702,13 +2725,13 @@ signal-with-start-workflow: func(...) -> ...;
 Python emits the docs of a resource and its methods as docstrings. The other
 targets don't emit them yet.
 
-Variant documentation is emitted by Python, TypeScript, Go, and .NET; Java
-generates tagged variant classes without variant documentation. Python emits an
-attribute docstring after the variant type alias, comments beside tagged-tuple
-cases, and class docstrings on protobuf oneof-backed cases. TypeScript emits
-JSDoc on the union and its branches; Go emits godoc on the interface and case
-structs; .NET emits XML documentation on the base record and nested case
-records.
+Variant documentation is emitted by Python, TypeScript, Go, .NET, and Java.
+Python emits an attribute docstring after the variant type alias, comments
+beside tagged-tuple cases, and class docstrings on protobuf oneof-backed cases.
+TypeScript emits JSDoc on the union and its branches; Go emits godoc on the
+interface and case structs; .NET emits XML documentation on the base record and
+nested case records. Java emits Javadoc on the variant class, and on the `Tag`
+constant and the factory method of each case.
 
 ```wit
 /// @nexus.doc "Where to send a notification."

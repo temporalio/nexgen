@@ -60,16 +60,18 @@ public final class Outcome<T> {
       io.temporal.common.converter.DataConverter converter) {
     io.temporal.api.update.v1.Outcome.Builder proto =
         io.temporal.api.update.v1.Outcome.newBuilder();
-    if (this.value != null) {
-      if (this.value.getTag() == wit.protooneof.OutcomeValue.Tag.SUCCESS)
-        proto.setSuccess(
-            converter
-                .toPayloads(((T) this.value.getValue()))
-                .orElse(io.temporal.api.common.v1.Payloads.getDefaultInstance()));
-      if (this.value.getTag() == wit.protooneof.OutcomeValue.Tag.FAILURE)
-        proto.setFailure(
-            support.TemporalModelConverters.failureToProto(
-                converter, ((RuntimeException) this.value.getValue())));
+    if (this.value == null) throw new IllegalStateException("missing required field Outcome.value");
+    if (this.value.getTag() == wit.protooneof.OutcomeValue.Tag.SUCCESS)
+      proto.setSuccess(
+          converter
+              .toPayloads(((T) this.value.getValue()))
+              .orElse(io.temporal.api.common.v1.Payloads.getDefaultInstance()));
+    if (this.value.getTag() == wit.protooneof.OutcomeValue.Tag.FAILURE) {
+      if (this.value.getValue() == null)
+        throw new IllegalStateException("missing required field Outcome.value");
+      proto.setFailure(
+          support.TemporalModelConverters.failureToProto(
+              converter, ((RuntimeException) this.value.getValue())));
     }
     return proto.build();
   }
@@ -79,7 +81,11 @@ public final class Outcome<T> {
       io.temporal.common.converter.DataConverter converter,
       java.lang.reflect.Type modelType) {
     Builder<T> builder = Outcome.<T>newBuilder();
-    if (proto.hasSuccess())
+    if (proto.hasSuccess()) {
+      if (proto.getSuccess().getPayloadsCount() > 1)
+        throw new IllegalArgumentException(
+            "expected at most one payload in Outcome.success, found "
+                + proto.getSuccess().getPayloadsCount());
       builder.setValue(
           wit.protooneof.OutcomeValue.success(
               (T)
@@ -89,10 +95,13 @@ public final class Outcome<T> {
                       wit.protooneof.NexgenRuntime.rawType(
                           wit.protooneof.NexgenRuntime.argument(modelType, 0)),
                       wit.protooneof.NexgenRuntime.argument(modelType, 0))));
-    if (proto.hasFailure())
+    } else if (proto.hasFailure()) {
       builder.setValue(
           wit.protooneof.OutcomeValue.failure(
               support.TemporalModelConverters.failureFromProto(converter, proto.getFailure())));
+    } else {
+      throw new IllegalArgumentException("missing required field Outcome.value");
+    }
     return builder.build();
   }
 

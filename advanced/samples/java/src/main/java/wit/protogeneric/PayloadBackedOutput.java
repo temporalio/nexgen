@@ -67,6 +67,8 @@ public final class PayloadBackedOutput<U> {
       io.temporal.common.converter.DataConverter converter,
       java.lang.reflect.Type modelType) {
     Builder<U> builder = PayloadBackedOutput.<U>newBuilder();
+    if (!proto.hasDetails())
+      throw new IllegalArgumentException("missing required field PayloadBackedOutput.details");
     builder.setDetails(
         (U)
             converter.fromPayload(

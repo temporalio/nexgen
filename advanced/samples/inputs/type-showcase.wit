@@ -22,7 +22,7 @@ interface type-showcase {
   /// @nexus.doc "Default notification target." python="Python notification target." typescript="TypeScript notification target." go="Go notification target." dotnet="Dotnet variant <doc> & more."
   /// @nexus.experimental
   variant notification-target {
-    /// @nexus.doc "Default payload." python="Python payload." typescript="TypeScript payload */ safe." go="Go payload." dotnet="Dotnet payload <doc> & more."
+    /// @nexus.doc "Default payload." python="Python payload." typescript="TypeScript payload */ safe." go="Go payload." dotnet="Dotnet payload <doc> & more." java="Java payload."
     email(string),
     /// @nexus.doc "XML characters remain valid in docs: <tag attr=\"value\"> & 'quoted'."
     sms(string),
