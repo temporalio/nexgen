@@ -2725,13 +2725,13 @@ signal-with-start-workflow: func(...) -> ...;
 Python emits the docs of a resource and its methods as docstrings. The other
 targets don't emit them yet.
 
-Variant documentation is emitted by Python, TypeScript, Go, and .NET; Java
-generates tagged variant classes without variant documentation. Python emits an
-attribute docstring after the variant type alias, comments beside tagged-tuple
-cases, and class docstrings on protobuf oneof-backed cases. TypeScript emits
-JSDoc on the union and its branches; Go emits godoc on the interface and case
-structs; .NET emits XML documentation on the base record and nested case
-records.
+Variant documentation is emitted by Python, TypeScript, Go, .NET, and Java.
+Python emits an attribute docstring after the variant type alias, comments
+beside tagged-tuple cases, and class docstrings on protobuf oneof-backed cases.
+TypeScript emits JSDoc on the union and its branches; Go emits godoc on the
+interface and case structs; .NET emits XML documentation on the base record and
+nested case records. Java emits Javadoc on the variant class, and on the `Tag`
+constant and the factory method of each case.
 
 ```wit
 /// @nexus.doc "Where to send a notification."

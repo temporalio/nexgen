@@ -1714,22 +1714,27 @@ impl Context<'_> {
         let n = v.name.to_upper_camel_case();
         let params = self.spec.variant_type_parameters(&v.full_name);
         let args = self.type_args(&params);
-        let tags = v
-            .cases
-            .iter()
-            .map(|c| {
-                format!(
-                    "@com.fasterxml.jackson.annotation.JsonProperty({}) {}",
-                    literal(&c.wire_name),
-                    c.name.to_shouty_snake_case()
-                )
-            })
-            .collect::<Vec<_>>()
-            .join(", ");
         let mut out = String::new();
+        render_java_doc_comment(&mut out, "", v.doc.value(), &[]);
         render_experimental(&mut out, "", v.experimental);
         writeln!(out,
-            "@com.fasterxml.jackson.databind.annotation.JsonDeserialize(using = {n}.Deserializer.class)\npublic final class {n}{args} {{\n  public enum Tag {{ {tags} }}\n  private final Tag tag;\n  private final Object value;\n  private {n}(Tag tag, Object value) {{ this.tag = tag; this.value = value; }}\n  public Tag getTag() {{ return tag; }}\n  public Object getValue() {{ return value; }}"
+            "@com.fasterxml.jackson.databind.annotation.JsonDeserialize(using = {n}.Deserializer.class)\npublic final class {n}{args} {{\n  public enum Tag {{"
+        ).unwrap();
+        // A case's docs go on its tag, which callers read, and on its factory, which
+        // callers use to make the case.
+        for (index, case) in v.cases.iter().enumerate() {
+            render_java_doc_comment(&mut out, "    ", case.doc.value(), &[]);
+            let separator = if index + 1 < v.cases.len() { "," } else { "" };
+            writeln!(
+                out,
+                "    @com.fasterxml.jackson.annotation.JsonProperty({}) {}{separator}",
+                literal(&case.wire_name),
+                case.name.to_shouty_snake_case()
+            )
+            .unwrap();
+        }
+        writeln!(out,
+            "  }}\n  private final Tag tag;\n  private final Object value;\n  private {n}(Tag tag, Object value) {{ this.tag = tag; this.value = value; }}\n  public Tag getTag() {{ return tag; }}\n  public Object getValue() {{ return value; }}"
         ).unwrap();
         for case in &v.cases {
             let parameter = case
@@ -1742,6 +1747,7 @@ impl Context<'_> {
             } else {
                 "null"
             };
+            render_java_doc_comment(&mut out, "  ", case.doc.value(), &[]);
             writeln!(out, "  public static {args} {n}{args} {}({parameter}) {{ return new {n}{args}(Tag.{}, {value}); }}", ident(&case.name), case.name.to_shouty_snake_case()).unwrap();
         }
         writeln!(out, "  public static final class Deserializer extends com.fasterxml.jackson.databind.JsonDeserializer<{n}> implements com.fasterxml.jackson.databind.deser.ContextualDeserializer {{\n    private final com.fasterxml.jackson.databind.JavaType modelType;\n    public Deserializer() {{ this(null); }}\n    private Deserializer(com.fasterxml.jackson.databind.JavaType modelType) {{ this.modelType = modelType; }}\n    public com.fasterxml.jackson.databind.JsonDeserializer<?> createContextual(com.fasterxml.jackson.databind.DeserializationContext context, com.fasterxml.jackson.databind.BeanProperty property) {{ return new Deserializer(context.getContextualType()); }}\n    public {n} deserialize(com.fasterxml.jackson.core.JsonParser parser, com.fasterxml.jackson.databind.DeserializationContext context) throws java.io.IOException {{\n      com.fasterxml.jackson.databind.JsonNode node = parser.getCodec().readTree(parser);\n      switch (node.get(\"tag\").asText()) {{").unwrap();
