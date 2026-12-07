@@ -110,13 +110,16 @@ that revision the shared baseline.
 
 Java regenerates through the SDK's `generateNexusSystemApi` Gradle task and runs
 the native Nexus workflow, converter, payload traversal, and external storage
-tests with the SDK's managed dev-server profile. Additional tests under
-`java/temporal-sdk/src/test/java/` compile typed overloads against the actual
-`Workflow` facade. Storage routing is exercised by the SDK-owned real-server
-tests. The concurrent-destination tests route payloads to separate destination
-drivers and verify their references, store contexts, retrieval, and replay
-isolation, alongside batch codecs. Native reports remain in the SDK's
-`temporal-sdk/build/` and `temporal-serviceclient/build/` directories.
+tests with the SDK's managed dev-server profile. The Java stage places the WIT
+fixtures in `temporal-serviceclient/src/main/proto/nexus/` inside the isolated
+SDK checkout's existing API submodule; that same API revision supplies the
+protobuf descriptors. Additional tests under `java/temporal-sdk/src/test/java/`
+compile typed overloads against the actual `Workflow` facade. Storage routing is
+exercised by the SDK-owned real-server tests. The concurrent-destination tests
+route payloads to separate destination drivers and verify their references,
+store contexts, retrieval, and replay isolation, alongside batch codecs. Native
+reports remain in the SDK's `temporal-sdk/build/` and
+`temporal-serviceclient/build/` directories.
 
 Python selects `tests/nexus/test_temporal_system_nexus.py`,
 `tests/nexus/test_streams.py`, `tests/nexus/test_streams_with_worker.py`,
