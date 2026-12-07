@@ -1073,6 +1073,18 @@ fn generate_in_tree(
             reason: "Go doesn't support `@nexus.varargs`".to_string(),
         });
     }
+    if let Some(operation) = api_plan
+        .services
+        .iter()
+        .flat_map(|service| &service.operations)
+        .find(|operation| operation.varargs.is_some())
+    {
+        return Err(Error::UnsupportedFeature {
+            language: Language::Go,
+            context: format!("operation `{}`", operation.name),
+            reason: "Go doesn't support `@nexus.varargs`".to_string(),
+        });
+    }
     if let Some((resource, method)) = api_plan
         .services
         .iter()

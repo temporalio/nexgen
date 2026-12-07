@@ -462,7 +462,7 @@ const CATALOG: &[Annotation] = {
         },
         Annotation {
             name: "varargs",
-            sites: &[Method],
+            sites: &[Method, Function],
             keys: &["value"],
             language_keys: &[],
             repeatable: false,

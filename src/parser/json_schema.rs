@@ -6182,6 +6182,7 @@ fn build_operation(
         doc: language_string(operation.description.clone()),
         return_doc: LanguageStringSpec::default(),
         input,
+        varargs: None,
         output,
         output_transform: None,
         serialization_context: LanguageStringSpec::default(),

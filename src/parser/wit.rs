@@ -3093,20 +3093,10 @@ fn build_resource_method_varargs(
     path: &Path,
     context: &str,
 ) -> Result<Option<String>> {
-    let Some(varargs) = directive(directives, "varargs", path, context)? else {
+    let Some(name) = varargs_name(directives, path, context)? else {
         return Ok(None);
     };
-    let invalid = |reason: String| Error::InvalidWitDirective {
-        path: path.to_path_buf(),
-        context: context.to_string(),
-        directive: "@nexus.varargs".to_string(),
-        reason,
-    };
-    let Some(name) = varargs.value("value") else {
-        return Err(invalid(
-            "needs the name of a parameter, such as `\"values\"`".to_string(),
-        ));
-    };
+    let invalid = |reason| invalid_varargs(path, context, reason);
     let Some(param) = params.iter().find(|param| param.name == name) else {
         return Err(invalid(format!("`{name}` isn't a parameter of the method")));
     };
@@ -3127,6 +3117,69 @@ fn build_resource_method_varargs(
         )));
     }
     Ok(Some(param.name.clone()))
+}
+
+fn varargs_name<'a>(
+    directives: &'a [Directive],
+    path: &Path,
+    context: &str,
+) -> Result<Option<&'a str>> {
+    directive(directives, "varargs", path, context)?
+        .map(|directive| {
+            directive.value("value").ok_or_else(|| {
+                invalid_varargs(
+                    path,
+                    context,
+                    "needs a name, such as `\"values\"`".to_string(),
+                )
+            })
+        })
+        .transpose()
+}
+
+fn invalid_varargs(path: &Path, context: &str, reason: String) -> Error {
+    Error::InvalidWitDirective {
+        path: path.to_path_buf(),
+        context: context.to_string(),
+        directive: "@nexus.varargs".to_string(),
+        reason,
+    }
+}
+
+fn build_operation_varargs(
+    resolve: &Resolve,
+    input: &Type,
+    directives: &[Directive],
+    path: &Path,
+    context: &str,
+) -> Result<Option<String>> {
+    let Some(name) = varargs_name(directives, path, context)? else {
+        return Ok(None);
+    };
+    let invalid = |reason| invalid_varargs(path, context, reason);
+    let (type_def, record) = operation_request_record(resolve, *input)
+        .ok_or_else(|| invalid("requires an operation whose input is a record".to_string()))?;
+    let field = record
+        .fields
+        .iter()
+        .find(|field| field.name == name)
+        .ok_or_else(|| invalid(format!("`{name}` isn't a field of the request")))?;
+    let proto_backed = find_proto_name_for_type_def(type_def, path, context)?.is_some();
+    if !is_list_type(resolve, &field.ty)
+        || (proto_backed && proto_bytes_type_spec(resolve, &field.ty).is_some())
+    {
+        return Err(invalid(format!(
+            "requires a non-optional list request field, but `{name}` is not one"
+        )));
+    }
+    let field_context = format!("{context} field `{name}`");
+    let directives = parse_directives(field.docs.contents.as_deref(), path, &field_context)?;
+    Ok(Some(record_field_key(
+        field,
+        &directives,
+        path,
+        &field_context,
+    )?))
 }
 
 fn build_resource_method_operation_name(
@@ -3224,6 +3277,7 @@ fn build_operation(
             ),
         }
     })?;
+    let varargs = build_operation_varargs(resolve, input_type, &directives, path, &context)?;
     let output_transform = build_operation_output_transform(
         &directives,
         path,
@@ -3295,6 +3349,7 @@ fn build_operation(
             .map(directive_returns_language_string)
             .unwrap_or_default(),
         input: Some(input),
+        varargs,
         output,
         output_transform,
         serialization_context,
@@ -3567,16 +3622,8 @@ fn build_operation_context_propagation(
         return Err(invalid("requires a request field path".to_string()));
     }
     let parameter = &function.params[0];
-    let mut input = parameter.ty;
-    let record = loop {
-        let Type::Id(id) = input else { break None };
-        match &resolve.types[id].kind {
-            TypeDefKind::Record(record) => break Some(record),
-            TypeDefKind::Type(next) => input = *next,
-            _ => break None,
-        }
-    }
-    .ok_or_else(|| invalid("requires an operation whose input is a record".to_string()))?;
+    let (_, record) = operation_request_record(resolve, parameter.ty)
+        .ok_or_else(|| invalid("requires an operation whose input is a record".to_string()))?;
     for value in spec.default.iter_mut().chain(spec.by_language.values_mut()) {
         let (root, field_name) = value.split_once('.').ok_or_else(|| {
             invalid(format!(
@@ -3601,6 +3648,18 @@ fn build_operation_context_propagation(
         *value = record_field_key(field, &field_directives, path, &field_context)?;
     }
     Ok(spec)
+}
+
+fn operation_request_record(resolve: &Resolve, mut ty: Type) -> Option<(&TypeDef, &Record)> {
+    while let Type::Id(id) = ty {
+        let type_def = &resolve.types[id];
+        match &type_def.kind {
+            TypeDefKind::Record(record) => return Some((type_def, record)),
+            TypeDefKind::Type(next) => ty = *next,
+            _ => return None,
+        }
+    }
+    None
 }
 
 pub(crate) fn select_world(
