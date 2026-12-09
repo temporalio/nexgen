@@ -127,7 +127,7 @@ pub(super) fn validate(root: &Path, language: &str, log: &mut ValidationLog) -> 
     if language == "java" {
         stage_wit(
             &root,
-            &checkout.join("temporal-sdk/src/main/nexus"),
+            &checkout.join("temporal-serviceclient/src/main/proto/nexus"),
             "workflow-service.wit",
         )?;
         return validate_java(&checkout, &binary, &mut runner);
