@@ -385,6 +385,11 @@ pub enum Error {
     #[error("invalid binding for protobuf enum `{enumeration}`: {reason}")]
     InvalidProtoEnumBinding { enumeration: String, reason: String },
 
+    #[error(
+        "Go code generation cannot mix JSON Schema and protobuf models in one API plan; generate them separately"
+    )]
+    MixedGoModelTypes,
+
     #[error("{language} code generation does not support {context}: {reason}")]
     UnsupportedType {
         language: Language,

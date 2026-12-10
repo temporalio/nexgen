@@ -2,6 +2,7 @@
 name = "nexgen"
 version = "0.2.15"
 edition = "2024"
+default-run = "nexgen"
 description = "Generate language-specific Nexus operation bindings from WIT"
 license = "MIT"
 repository = "https://github.com/temporalio/nexgen"
@@ -25,6 +26,11 @@ resolver = "2"
 [[bin]]
 name = "nexgen"
 path = "src/main.rs"
+
+[[bin]]
+name = "protoc-gen-nexgen"
+path = "src/bin/protoc-gen-nexgen.rs"
+required-features = ["advanced"]
 
 [[test]]
 name = "compiler_failures"

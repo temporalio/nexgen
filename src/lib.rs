@@ -48,6 +48,25 @@ pub struct GenerateRequest {
     pub dotnet_namespace: Option<String>,
 }
 
+/// Prototype entry point for the standalone protoc plugin.
+pub fn generate_go_definitions(
+    spec: spec::ApiSpec,
+    descriptors: &DescriptorIndex,
+    package_name: &str,
+) -> Result<GeneratedFiles> {
+    generator::generate_files_for_tree_with_mode_and_options(
+        Language::Go,
+        ApiSpecTree::single(spec),
+        descriptors,
+        GenerationMode::DefinitionsOnly,
+        GenerateFilesOptions {
+            go_output_dir_name: package_name.to_owned(),
+            go_proto_operation_references: true,
+            ..Default::default()
+        },
+    )
+}
+
 pub fn generate_to_file(request: &GenerateRequest) -> Result<()> {
     let _config_scope = nexgen_config::scope(request.config.clone());
     // A resolved output path with no name at all (the filesystem root, or
@@ -101,6 +120,7 @@ pub fn generate_to_file(request: &GenerateRequest) -> Result<()> {
     )?;
     let descriptors = DescriptorIndex::load_many(&request.descriptor_paths)?;
     let options = GenerateFilesOptions {
+        go_proto_operation_references: false,
         go_output_dir_name: if request.language == Language::Go {
             output_dir_name(&request.output_path)?
         } else {

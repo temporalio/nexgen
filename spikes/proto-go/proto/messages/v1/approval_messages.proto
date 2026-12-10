@@ -1,0 +1,14 @@
+syntax = "proto3";
+
+package messages.v1;
+
+option go_package = "example.com/nexgen-go-spike/messages/v1;messagesv1";
+
+message GetApprovalStatusRequest {
+  string approval_id = 1;
+}
+
+message GetApprovalStatusResponse {
+  string approval_id = 1;
+  int64 revision = 2;
+}

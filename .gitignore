@@ -38,6 +38,9 @@ node_modules/
 **/bin/
 **/obj/
 
+# Rust executable sources
+!/src/bin/
+
 # Java validation app
 .gradle/
 build/
