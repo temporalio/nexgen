@@ -44,8 +44,14 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: temporalio/sdk-rust
-          ref: 2c1ee2debb851a0183d46764ce1eee73a96b35b3
+          ref: c970b7a7d68789aaef9f26ad1c230fd02499945a
           path: .changelog-tool
+
+      - name: Check for pending changelog fragments
+        run: |
+          cargo run --quiet \
+            --manifest-path .changelog-tool/crates/changelog-release-notes/Cargo.toml \
+            --bin changelog-tool -- check --repo "$GITHUB_WORKSPACE" --require-no-fragments
 
       - name: Read crate metadata
         id: crate
@@ -75,7 +81,7 @@ jobs:
         run: |
           cargo run --quiet \
             --manifest-path .changelog-tool/crates/changelog-release-notes/Cargo.toml \
-            --bin changelog-tool -- notes --repo "$GITHUB_WORKSPACE" \
+            --bin changelog-tool -- release-notes --repo "$GITHUB_WORKSPACE" \
             --version "$RELEASE_VERSION" > "$RUNNER_TEMP/release-notes.md"
           gh release create "$RELEASE_TAG" \
             --target "$GITHUB_SHA" \
