@@ -957,8 +957,7 @@ def append(self, *records: BodyT) -> NexusOperationHandle[AppendRecordsResponse]
 ```
 
 The method calls `start_operation_nowait` on the Nexus client of its target,
-with the arguments of `start_operation`. The Python SDK doesn't have
-`start_operation_nowait` yet. `NexusOperationHandle` comes from
+with the arguments of `start_operation`. `NexusOperationHandle` comes from
 `temporalio.workflow` in Workflow code. In client code it comes from
 `temporalio.client`, and the method keeps `rpc_metadata` and `rpc_timeout`.
 
