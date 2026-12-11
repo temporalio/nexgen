@@ -977,7 +977,7 @@ nexgen can't read the return type from the support code, so `python-type` gives
 it. An async function returns an awaitable. `python-type-import` gives the
 modules that the type uses, separated by commas. The directive needs System
 Nexus, and only Python generates it. A shared WIT gives the function with
-`python=`, and the other languages keep the generated call.
+`python=`, which other generators ignore.
 
 ```wit
 resource %stream {

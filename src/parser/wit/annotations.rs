@@ -493,7 +493,7 @@ const CATALOG: &[Annotation] = {
             language_keys: &["", "type", "type-import"],
             repeatable: false,
             // An SDK needs the support function before its language can take the directive, so a
-            // shared WIT gives it with `python=` and the other languages keep the generated call.
+            // shared WIT gives it with `python=`, which the other generators ignore.
             languages: Some(&[Language::Python]),
             system_nexus: true,
             // The method of a support function is a plain `def`, and the end of a scope awaits
