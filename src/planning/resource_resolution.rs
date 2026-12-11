@@ -12,9 +12,9 @@ use crate::error::{Error, Result};
 use crate::nexgen_config::GenerationTarget;
 use crate::spec::{
     ApiSpec, ApiSpecTransform, ExternalTypeSpec, FieldPolicy, IntSpec, JsonModelSpec,
-    OperationSpec, RecordFieldSpec, RecordSpec, ResourceFieldSpec, ResourceMethodSpec,
-    ResourceResultSpec, ResourceSpec, SelectedFamily, SelectedResourceType, SelectedTextSpec,
-    ServiceSpec, Symbol, TextSpec, TypeFamily, TypeSpec,
+    MethodImplementationSpec, OperationSpec, RecordFieldSpec, RecordSpec, ResourceFieldSpec,
+    ResourceMethodSpec, ResourceResultSpec, ResourceSpec, SelectedFamily, SelectedResourceType,
+    SelectedTextSpec, ServiceSpec, Symbol, TextSpec, TypeFamily, TypeSpec,
 };
 use crate::spec::{ApiSpecLeaf, CompilerPass};
 
@@ -131,9 +131,7 @@ pub(crate) struct ResolvedResourceMethodSpec {
     pub(crate) sourced_params: BTreeMap<GenerationTarget, BTreeSet<String>>,
     pub(crate) binding: ResolvedResourceMethodBinding,
     pub(crate) no_wait: bool,
-    pub(crate) implementation: SelectedTextSpec,
-    pub(crate) implementation_type: SelectedTextSpec,
-    pub(crate) implementation_type_import: SelectedTextSpec,
+    pub(crate) implementation: MethodImplementationSpec<SelectedFamily>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -455,8 +453,6 @@ fn resolve_resource_method(
             },
             no_wait: method.no_wait,
             implementation: method.implementation.clone(),
-            implementation_type: method.implementation_type.clone(),
-            implementation_type_import: method.implementation_type_import.clone(),
         });
     }
 
@@ -537,8 +533,6 @@ fn resolve_resource_method(
         binding,
         no_wait: method.no_wait,
         implementation: method.implementation.clone(),
-        implementation_type: method.implementation_type.clone(),
-        implementation_type_import: method.implementation_type_import.clone(),
     })
 }
 
@@ -552,7 +546,7 @@ fn check_method_directive_operation(
 ) -> Result<()> {
     let directive = if method.no_wait {
         "@nexus.no-wait"
-    } else if !method.implementation.is_empty() {
+    } else if !method.implementation.function.is_empty() {
         "@nexus.impl"
     } else {
         return Ok(());

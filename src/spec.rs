@@ -773,13 +773,18 @@ pub struct ResourceMethodSpec<F: TypeFamily = AuthoredFamily> {
     pub api_omitted: BTreeSet<GenerationTarget>,
     /// Set by `@nexus.no-wait`. The method returns the handle of its operation without waiting.
     pub no_wait: bool,
-    /// Set by `@nexus.impl`. The method returns the call of this support function. A language with
-    /// no function keeps the generated call.
-    pub implementation: F::Text,
-    /// The return type of the `@nexus.impl` function. A method with `@nexus.no-wait` has none.
-    pub implementation_type: F::Text,
+    /// Set by `@nexus.impl`. A language with no function keeps the generated call.
+    pub implementation: MethodImplementationSpec<F>,
+}
+
+/// The method returns the call of this support function.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MethodImplementationSpec<F: TypeFamily = AuthoredFamily> {
+    pub function: F::Text,
+    /// A method with `@nexus.no-wait` has none.
+    pub return_type: F::Text,
     /// The modules that the return type uses, separated by commas.
-    pub implementation_type_import: F::Text,
+    pub type_import: F::Text,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -847,9 +852,11 @@ impl<F: TypeFamily> ResourceMethodSpec<F> {
             varargs: self.varargs,
             api_omitted: self.api_omitted,
             no_wait: self.no_wait,
-            implementation: map.map_text(self.implementation),
-            implementation_type: map.map_text(self.implementation_type),
-            implementation_type_import: map.map_text(self.implementation_type_import),
+            implementation: MethodImplementationSpec {
+                function: map.map_text(self.implementation.function),
+                return_type: map.map_text(self.implementation.return_type),
+                type_import: map.map_text(self.implementation.type_import),
+            },
         }
     }
 }

@@ -200,12 +200,18 @@ pub(crate) struct PlannedResourceMethod {
     pub(crate) binding: PlannedResourceMethodBindingSpec,
     /// Set by `@nexus.no-wait`. The method returns the handle of its operation without waiting.
     pub(crate) no_wait: bool,
-    /// Set by `@nexus.impl`. The method returns the call of this support function.
-    pub(crate) implementation: Option<String>,
-    /// The return type of the `@nexus.impl` function. A method with `@nexus.no-wait` has none.
-    pub(crate) implementation_type: Option<String>,
+    /// Set by `@nexus.impl`.
+    pub(crate) implementation: Option<PlannedMethodImplementation>,
+}
+
+/// The method returns the call of this support function.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct PlannedMethodImplementation {
+    pub(crate) function: String,
+    /// A method with `@nexus.no-wait` has none.
+    pub(crate) return_type: Option<String>,
     /// The modules that the return type uses, separated by commas.
-    pub(crate) implementation_type_import: Option<String>,
+    pub(crate) type_import: Option<String>,
 }
 
 impl PlannedResource {
@@ -475,8 +481,6 @@ mod tests {
             binding: PlannedResourceMethodBindingSpec::Stub,
             no_wait: false,
             implementation: None,
-            implementation_type: None,
-            implementation_type_import: None,
         }
     }
 

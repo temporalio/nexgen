@@ -13,9 +13,9 @@ use crate::generator::{
 use crate::language::Language;
 use crate::nexgen_config::GenerationTarget;
 use crate::planning::{
-    PlannedFamily, PlannedOperationResourceFieldBinding, PlannedOperationResourceReturn,
-    PlannedProtoType, PlannedProtoTypeInfo, PlannedRecordType, PlannedResource,
-    PlannedResourceField, PlannedResourceHolder, PlannedResourceMethod,
+    PlannedFamily, PlannedMethodImplementation, PlannedOperationResourceFieldBinding,
+    PlannedOperationResourceReturn, PlannedProtoType, PlannedProtoTypeInfo, PlannedRecordType,
+    PlannedResource, PlannedResourceField, PlannedResourceHolder, PlannedResourceMethod,
     PlannedResourceMethodBindingSpec, PlannedResourceMethodResult, PlannedResourceMethodResultKind,
     PlannedSpec, PlannedType, flattened_list_field, message_model_name, operation_input_model,
     operation_output_direct_result,
@@ -1843,7 +1843,11 @@ impl<'a> ApiPlanner<'a> {
         }
         module_imports.insert("types".to_string());
         for method in resource.methods_for(target) {
-            if let Some(modules) = &method.implementation_type_import {
+            if let Some(PlannedMethodImplementation {
+                type_import: Some(modules),
+                ..
+            }) = &method.implementation
+            {
                 module_imports.extend(modules.split(',').map(|module| module.trim().to_string()));
             }
         }
@@ -2161,7 +2165,13 @@ impl<'a> ApiPlanner<'a> {
             Some(operation) if method.no_wait => {
                 no_wait_handle_annotation(service, operation, target)
             }
-            _ if let Some(return_type) = &method.implementation_type => return_type.clone(),
+            _ if let Some(PlannedMethodImplementation {
+                return_type: Some(return_type),
+                ..
+            }) = &method.implementation =>
+            {
+                return_type.clone()
+            }
             Some(operation) if operation.output_transform_expr.is_some() => {
                 operation_result_annotation(operation)
             }
@@ -2205,7 +2215,7 @@ impl<'a> ApiPlanner<'a> {
                     self.api_plan,
                     target,
                 );
-                if let Some(function) = &method.implementation {
+                if let Some(PlannedMethodImplementation { function, .. }) = &method.implementation {
                     render_resource_method_request(output, &request_expr);
                     // Client code has no other way to get a Nexus client. Workflow code passes one
                     // too, so the function has one signature.
