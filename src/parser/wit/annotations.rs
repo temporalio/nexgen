@@ -481,7 +481,7 @@ const CATALOG: &[Annotation] = {
             language_keys: &[],
             repeatable: false,
             // Only Python generates it. As with `close`, a language list would make the other
-            // generators reject the shared stream-service WIT, so they keep the call that waits.
+            // generators reject the shared stream-service WIT.
             languages: None,
             system_nexus: true,
             conflicts: &[Conflict::new("close", &[Method], Any)],
