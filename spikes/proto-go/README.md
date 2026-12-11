@@ -38,8 +38,9 @@ the explicit `--plugin` path. You can run `--go_out` in the same invocation.
 
 This preview takes one service with unary RPCs per invocation. It writes
 `bindings/<proto-name>_nexus.pb.go` under `--nexgen_out` and uses the service
-and RPC names from the `.proto` as the Nexus wire names. The output layout is
-for this preview.
+and RPC names from the `.proto` as the default Nexus wire names. Set
+`(nexus.v1.service).name` on the service to override its Nexus wire name. The
+output layout is for this preview.
 
 ## Run the round-trip test
 

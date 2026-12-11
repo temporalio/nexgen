@@ -18,6 +18,15 @@ protoc -I proto \
   --nexgen_out=. --nexgen_opt=lang=go \
   proto/approvals/v1/approval.proto proto/messages/v1/approval_messages.proto
 
+# An explicit wire name changes routing while preserving the Go identifier.
+protoc -I testdata -I proto \
+  --plugin="protoc-gen-nexgen=$target_dir/debug/protoc-gen-nexgen" \
+  --nexgen_out="$demo_dir" --nexgen_opt=lang=go service_name.proto
+annotated_binding="$demo_dir/bindings/service_name_nexus.pb.go"
+grep -Fq 'var ApprovalService = struct {' "$annotated_binding"
+grep -Fq 'ServiceName: "custom.approvals.v1.ApprovalService",' "$annotated_binding"
+grep -Fq 'ServiceName: "ApprovalService",' bindings/approval_nexus.pb.go
+
 port=$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
 address="127.0.0.1:$port"
 server_log="$demo_dir/temporal-$port.log"
