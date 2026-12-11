@@ -250,7 +250,7 @@ interface stream-service {
     append: func(
       records: list<append-record>,
       producer: option<producer>,
-    );
+    ) -> append-records-response;
 
     /// @nexus.doc
     ///   "Read one page of Records. The poll iterator keeps reading after a page with no Record."
