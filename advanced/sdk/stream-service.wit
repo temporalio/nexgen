@@ -241,11 +241,11 @@ interface stream-service {
     constructor(ref: stream-ref, created: option<bool>);
 
     // The Workflow `append` has no `producer`, because the request field has a Workflow source.
-    // Only Python has the helper, so the `append` of TypeScript and .NET waits.
+    // Only Python makes `append` sync, so the `append` of TypeScript and .NET waits.
     /// @nexus.doc "Append values. The call returns before the Store writes them."
     /// @nexus.operation "append-records"
     /// @nexus.varargs "records"
-    /// @nexus.no-wait python="append_records_no_wait"
+    /// @nexus.no-wait
     append: func(
       records: list<append-record>,
       producer: option<producer>,

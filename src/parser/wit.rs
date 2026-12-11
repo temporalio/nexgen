@@ -3039,36 +3039,28 @@ fn build_resource_method(
     Ok((method, close))
 }
 
-/// Reads `@nexus.no-wait` on a resource method. Each language value is a support helper that
-/// takes the Nexus client and the request. The method doesn't wait for the operation, so it has no
-/// result to give.
+/// Reads `@nexus.no-wait` on a resource method. The method returns the handle of its operation in
+/// place of the result, so the WIT function has no result of its own.
 fn build_resource_method_no_wait(
     result: Option<&ResourceResultSpec>,
     directives: &[Directive],
     path: &Path,
     context: &str,
-) -> Result<LanguageStringSpec> {
+) -> Result<bool> {
     if directive(directives, "no-wait", path, context)?.is_none() {
-        return Ok(LanguageStringSpec::default());
-    }
-    let invalid = |reason: &str| Error::InvalidWitDirective {
-        path: path.to_path_buf(),
-        context: context.to_string(),
-        directive: "@nexus.no-wait".to_string(),
-        reason: reason.to_string(),
-    };
-    let spec = build_operation_context_helper(directives, "no-wait", path, context)?;
-    if spec.default.is_none() && spec.by_language.is_empty() {
-        return Err(invalid(
-            "needs a support helper that takes the Nexus client and the request",
-        ));
+        return Ok(false);
     }
     if result.is_some() {
-        return Err(invalid(
-            "needs a method with no result, since the method doesn't wait for the operation",
-        ));
+        return Err(Error::InvalidWitDirective {
+            path: path.to_path_buf(),
+            context: context.to_string(),
+            directive: "@nexus.no-wait".to_string(),
+            reason: "needs a method with no result, since the method returns the handle of its \
+                     operation"
+                .to_string(),
+        });
     }
-    Ok(spec)
+    Ok(true)
 }
 
 /// A method that no target keeps has no use, so the directive must leave one target its method.

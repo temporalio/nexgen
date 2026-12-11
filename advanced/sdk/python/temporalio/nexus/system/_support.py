@@ -1,8 +1,6 @@
-import asyncio
 import collections.abc
 import dataclasses
 import typing
-import uuid
 from datetime import datetime, timedelta
 
 import google.protobuf.duration_pb2
@@ -22,9 +20,7 @@ from temporalio.converter._payload_converter import _get_transfer_type_converter
 if typing.TYPE_CHECKING:
     import temporalio.activity
     import temporalio.client
-    import temporalio.workflow
     from temporalio.nexus.system.stream_service.models import (
-        AppendRecordsRequest,
         Producer,
         ReadRecordsRequest,
         ReadRecordsResponse,
@@ -216,63 +212,6 @@ def resume_read_request(
     request: "ReadRecordsRequest[_BodyT]", item: "StreamRecord[_BodyT]"
 ) -> "ReadRecordsRequest[_BodyT]":
     return dataclasses.replace(request, after_offset=item.offset)
-
-
-_client_appends: "dict[tuple[str, str | None], asyncio.Task[None]]" = {}
-"""The last unfinished client append of each Stream, by Stream id and Store."""
-
-
-def append_records_no_wait(
-    nexus_client: "temporalio.workflow.NexusClient[typing.Any] | temporalio.client.NexusClient[typing.Any]",
-    request: "AppendRecordsRequest[typing.Any]",
-) -> None:
-    """Start an append in a task, and return before it starts. Appends to one Stream start in
-    call order."""
-    import temporalio.workflow
-
-    loop = asyncio.get_running_loop()
-    if isinstance(nexus_client, temporalio.workflow.NexusClient):
-        # The Workflow event loop runs tasks in the order they are created, and Core writes the
-        # appends of a Stream in command order.
-        _ = loop.create_task(_start_workflow_append(nexus_client, request))
-        return
-    key = (request.ref.id, request.ref.store)
-    task = loop.create_task(_append_after(_client_appends.get(key), nexus_client, request))
-    _client_appends[key] = task
-    task.add_done_callback(
-        lambda done: _client_appends.pop(key) if _client_appends.get(key) is done else None
-    )
-
-
-async def _start_workflow_append(
-    nexus_client: "temporalio.workflow.NexusClient[typing.Any]",
-    request: "AppendRecordsRequest[typing.Any]",
-) -> None:
-    from temporalio.nexus.system.stream_service.models import AppendRecordsResponse
-
-    _ = await nexus_client.start_operation(
-        operation="AppendRecords",
-        input=request,
-        output_type=AppendRecordsResponse,
-    )
-
-
-async def _append_after(
-    previous: "asyncio.Task[None] | None",
-    nexus_client: "temporalio.client.NexusClient[typing.Any]",
-    request: "AppendRecordsRequest[typing.Any]",
-) -> None:
-    from temporalio.nexus.system.stream_service.services import StreamService
-
-    if previous is not None:
-        # A refused append doesn't stop the later appends of its Stream.
-        _ = await asyncio.wait([previous])
-    handle = await nexus_client.start_operation(
-        operation=StreamService.append_records,
-        arg=request,
-        id=f"{uuid.uuid4()}",
-    )
-    _ = await handle.result()
 
 
 def retry_policy_from_proto(

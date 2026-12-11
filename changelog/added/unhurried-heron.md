@@ -1,1 +1,1 @@
-Add `@nexus.no-wait python="<support-helper>"` on resource methods. The generated Python method of the Workflow and client targets is synchronous, returns `None`, and hands its request and a Nexus client to the support helper. Other languages keep the method that waits.
+Add `@nexus.no-wait` on System Nexus resource methods. The generated Python method is a plain `def` that calls `start_operation_nowait` on its Nexus client and returns the handle of the operation. Other languages keep the method that waits.

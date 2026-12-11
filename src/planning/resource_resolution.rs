@@ -130,7 +130,7 @@ pub(crate) struct ResolvedResourceMethodSpec {
     pub(crate) api_omitted: BTreeSet<GenerationTarget>,
     pub(crate) sourced_params: BTreeMap<GenerationTarget, BTreeSet<String>>,
     pub(crate) binding: ResolvedResourceMethodBinding,
-    pub(crate) no_wait: SelectedTextSpec,
+    pub(crate) no_wait: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -450,7 +450,7 @@ fn resolve_resource_method(
                 operation_name: operation.name.clone(),
                 request_plan,
             },
-            no_wait: method.no_wait.clone(),
+            no_wait: method.no_wait,
         });
     }
 
@@ -529,20 +529,20 @@ fn resolve_resource_method(
         api_omitted: method.api_omitted.clone(),
         sourced_params,
         binding,
-        no_wait: method.no_wait.clone(),
+        no_wait: method.no_wait,
     })
 }
 
-/// A method that doesn't wait hands its request to the support helper of `@nexus.no-wait`. A stub
-/// has no operation to hand it to, and a poll replaces the method with iterators that wait for
-/// each page.
+/// A method with `@nexus.no-wait` returns the handle of its operation. A stub has no operation, a
+/// poll replaces the method with iterators that wait for each page, and a transform or a resource
+/// result makes the method return something other than what the handle gives.
 fn check_no_wait_operation(
     service: &ServiceSpec<SelectedFamily>,
     resource: &ResourceSpec<SelectedFamily>,
     method: &ResourceMethodSpec<SelectedFamily>,
     operation: Option<&OperationSpec<SelectedFamily>>,
 ) -> Result<()> {
-    if method.no_wait.is_empty() {
+    if !method.no_wait {
         return Ok(());
     }
     let reason = match operation {
@@ -555,6 +555,15 @@ fn check_no_wait_operation(
         {
             format!(
                 "has `@nexus.no-wait`, but its operation `{}` has `@nexus.poll`",
+                operation.name
+            )
+        }
+        Some(operation)
+            if operation.output_transform().is_some()
+                || matches!(operation.output_type(), Some(TypeSpec::Resource(_))) =>
+        {
+            format!(
+                "has `@nexus.no-wait`, but its operation `{}` doesn't return its result as is",
                 operation.name
             )
         }

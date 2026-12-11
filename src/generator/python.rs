@@ -1805,15 +1805,15 @@ impl<'a> ApiPlanner<'a> {
             }
         }
         if workflow && service.endpoint.is_some() {
-            // A method that doesn't wait never calls the private helper of its operation, so an
-            // operation with no public function and no other caller here needs no function.
+            // A method that doesn't wait starts its operation itself, so an operation with no
+            // public function and no other caller here needs no function.
             let operation_functions = bound_operations
                 .iter()
                 .filter(|bound_operation| {
                     let operation = bound_operation.operation;
                     !operation.api_omitted_for(GenerationTarget::Workflow)
                         || resource.methods_for(target).any(|method| {
-                            method.no_wait.is_none()
+                            !method.no_wait
                                 && matches!(
                                     &method.binding,
                                     PlannedResourceMethodBindingSpec::Operation {
@@ -2150,11 +2150,12 @@ impl<'a> ApiPlanner<'a> {
                 .map(|bound_operation| bound_operation.operation),
             PlannedResourceMethodBindingSpec::Stub => None,
         };
-        let no_wait = method.no_wait.as_deref();
         // A method returns what its operation returns, so an output transform changes its type.
-        // A method that doesn't wait has no result to return.
+        // A method that doesn't wait returns the handle of its operation.
         let result_annotation = match bound_operation {
-            _ if no_wait.is_some() => "None".to_string(),
+            Some(operation) if method.no_wait => {
+                no_wait_handle_annotation(service, operation, target)
+            }
             Some(operation) if operation.output_transform_expr.is_some() => {
                 operation_result_annotation(operation)
             }
@@ -2167,15 +2168,14 @@ impl<'a> ApiPlanner<'a> {
         );
         let param_exprs = self.resource_method_param_exprs(method);
         let optional_params = resource_method_optional_params(method);
-        output.push_str(if no_wait.is_some() {
+        output.push_str(if method.no_wait {
             "    def "
         } else {
             "    async def "
         });
         output.push_str(&resource_method_call_name(method, bound_operations, target));
         output.push_str("(\n");
-        // The helper makes the call later, so the RPC options of this call have nothing to set.
-        self.render_resource_method_params(output, method, client && no_wait.is_none());
+        self.render_resource_method_params(output, method, client);
         output.push_str("    ) -> ");
         output.push_str(&result_annotation);
         output.push_str(":\n");
@@ -2199,21 +2199,34 @@ impl<'a> ApiPlanner<'a> {
                     self.api_plan,
                     target,
                 );
-                if let Some(helper) = no_wait {
+                if method.no_wait {
                     render_resource_method_request(output, &request_expr);
-                    let nexus_client = if client {
-                        format!(
+                    if client {
+                        let client = format!(
                             "self.{}",
                             resource_client_identifier(resource, "_nexus_client")
-                        )
+                        );
+                        start_line(output, GenerationTarget::Client, "    return ");
+                        render_client_start_operation(
+                            output,
+                            GenerationTarget::Client,
+                            service,
+                            operation,
+                            &client,
+                            "self.",
+                            NO_WAIT_START,
+                        );
                     } else {
                         render_workflow_method_nexus_client(output, service);
-                        "nexus_client".to_string()
-                    };
-                    output.push_str(&format!(
-                        "        _support.{helper}({nexus_client}, {})\n",
-                        operation_input_wire_expr(operation)
-                    ));
+                        output.push_str("        return ");
+                        render_resource_nexus_start_call(
+                            output,
+                            operation,
+                            operation_input_wire_expr(operation),
+                            "self.",
+                            NO_WAIT_START,
+                        );
+                    }
                 } else if client {
                     render_resource_method_request(output, &request_expr);
                     let client = format!(
@@ -8736,8 +8749,8 @@ fn render_workflow_operation_handle(
     }
 }
 
-/// Sets `nexus_client` in a Workflow method that hands its request to a support helper. A service
-/// with no endpoint uses the client of the handle, as its other calls do.
+/// Sets `nexus_client` in a Workflow method that starts its operation itself. A service with no
+/// endpoint uses the client of the handle, as its other calls do.
 fn render_workflow_method_nexus_client(output: &mut String, service: &RenderedService<'_>) {
     let Some(endpoint) = service.endpoint.as_deref() else {
         output.push_str("        nexus_client = getattr(self, \"_nexus_client\")\n");
@@ -8759,6 +8772,28 @@ fn render_workflow_method_nexus_client(output: &mut String, service: &RenderedSe
     output.push_str(",\n            endpoint=");
     output.push_str(&python_endpoint_expr(endpoint));
     output.push_str(",\n        )\n");
+}
+
+/// The return annotation of a method with `@nexus.no-wait`: the handle of its operation, from the
+/// Nexus client of the target.
+fn no_wait_handle_annotation(
+    service: &RenderedService<'_>,
+    operation: &RenderedOperation<'_>,
+    target: GenerationTarget,
+) -> String {
+    let output = if operation.output_none {
+        "None"
+    } else {
+        operation.output_annotation.as_str()
+    };
+    match target {
+        GenerationTarget::Client => format!("temporalio.client.NexusOperationHandle[{output}]"),
+        GenerationTarget::Workflow => format!(
+            "{}[{}]",
+            temporalio_workflow_type_ref(service, "NexusOperationHandle"),
+            temporalio_workflow_type_annotation(service, output)
+        ),
+    }
 }
 
 /// The call of an operation's private helper with `request`.
@@ -8815,7 +8850,24 @@ fn render_resource_nexus_start_operation(
     input_expr: &str,
     receiver: &str,
 ) {
-    output.push_str("nexus_client.start_operation(\n");
+    render_resource_nexus_start_call(output, operation, input_expr, receiver, "start_operation");
+}
+
+/// The SDKs have no sync start yet. A method with `@nexus.no-wait` needs this method on the Nexus
+/// client of each target. It takes the arguments of `start_operation` and returns the handle.
+const NO_WAIT_START: &str = "start_operation_nowait";
+
+/// The call of `method` on `nexus_client` for the start of `operation`, through its closing line.
+fn render_resource_nexus_start_call(
+    output: &mut String,
+    operation: &RenderedOperation<'_>,
+    input_expr: &str,
+    receiver: &str,
+    method: &str,
+) {
+    output.push_str("nexus_client.");
+    output.push_str(method);
+    output.push_str("(\n");
     output.push_str("            operation=");
     output.push_str(&python_string_literal(operation.wire_name));
     output.push_str(",\n");
@@ -10796,22 +10848,15 @@ fn render_client_operation_body(
     }
     let client = client.unwrap_or("nexus_client");
     start_line(output, target, "    handle = await ");
-    output.push_str(client);
-    output.push_str(".start_operation(\n");
-    start_line(output, target, "        operation=");
-    output.push_str(&client_start_operation_arg(service, operation, receiver));
-    output.push_str(",\n");
-    start_line(output, target, "        arg=");
-    output.push_str(operation_input_wire_expr(operation));
-    output.push_str(",\n");
-    start_line(output, target, "        id=f\"{_uuid.uuid4()}\",\n");
-    if let Some(result_type) = operation.runtime_result_type(receiver) {
-        start_line(output, target, "        result_type=");
-        output.push_str(&result_type);
-        output.push_str(",\n");
-    }
-    render_rpc_option_arguments(output, target, "        ");
-    start_line(output, target, "    )\n");
+    render_client_start_operation(
+        output,
+        target,
+        service,
+        operation,
+        client,
+        receiver,
+        "start_operation",
+    );
     // A statement that drops a result other than `None` needs `_ =` for basedpyright.
     let await_result = if operation.output_none {
         "    await handle.result()\n"
@@ -10885,6 +10930,37 @@ fn render_client_operation_body(
     } else {
         start_line(output, target, "    return await handle.result()\n");
     }
+}
+
+/// The call of `method` on the client `client` that starts an operation for `request`, through its
+/// closing line.
+fn render_client_start_operation(
+    output: &mut String,
+    target: GenerationTarget,
+    service: &RenderedService<'_>,
+    operation: &RenderedOperation<'_>,
+    client: &str,
+    receiver: &str,
+    method: &str,
+) {
+    output.push_str(client);
+    output.push('.');
+    output.push_str(method);
+    output.push_str("(\n");
+    start_line(output, target, "        operation=");
+    output.push_str(&client_start_operation_arg(service, operation, receiver));
+    output.push_str(",\n");
+    start_line(output, target, "        arg=");
+    output.push_str(operation_input_wire_expr(operation));
+    output.push_str(",\n");
+    start_line(output, target, "        id=f\"{_uuid.uuid4()}\",\n");
+    if let Some(result_type) = operation.runtime_result_type(receiver) {
+        start_line(output, target, "        result_type=");
+        output.push_str(&result_type);
+        output.push_str(",\n");
+    }
+    render_rpc_option_arguments(output, target, "        ");
+    start_line(output, target, "    )\n");
 }
 
 /// The public method of an operation whose request isn't unpacked.

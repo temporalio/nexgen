@@ -867,7 +867,7 @@ impl<'a> TypePlanningContext<'a> {
                     api_omitted: method.api_omitted.clone(),
                     sourced_params: method.sourced_params.clone(),
                     binding,
-                    no_wait: method.no_wait.value().map(str::to_string),
+                    no_wait: method.no_wait,
                 })
             })
             .collect::<Result<Vec<_>>>()?;

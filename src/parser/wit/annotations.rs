@@ -474,13 +474,13 @@ const CATALOG: &[Annotation] = {
         Annotation {
             name: "no-wait",
             sites: &[Method],
-            keys: &["value"],
-            language_keys: &[""],
+            keys: &[],
+            language_keys: &[],
             repeatable: false,
-            // An SDK needs the support helper before its language can take the directive, so a
-            // shared WIT gives it with `python=` and the other languages keep the call that waits.
-            languages: Some(&[Language::Python]),
-            system_nexus: false,
+            // Only Python generates it. As with `close`, a language list would make the other
+            // generators reject the shared stream-service WIT, so they keep the call that waits.
+            languages: None,
+            system_nexus: true,
             conflicts: &[Conflict::new("close", &[Method], Any)],
         },
     ]

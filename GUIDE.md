@@ -938,11 +938,10 @@ async def publish(self, *records: BodyT) -> int: ...
 
 ### Methods With No Wait
 
-`@nexus.no-wait python="<support-helper>"` makes a resource method synchronous.
-The method builds its request, hands it to the support helper with a Nexus
-client, and returns `None`. The helper is a sync function in the
-`--support-package`, and it decides when the operation starts. The WIT function
-has no result. Its operation can still return one.
+`@nexus.no-wait` makes a resource method a plain `def`. The method builds its
+request, starts its operation with no wait, and returns the handle of the
+operation. The caller can drop the handle, or await its result later. The WIT
+function has no result. The handle is typed with the result of the operation.
 
 ```wit
 resource %stream {
@@ -950,34 +949,30 @@ resource %stream {
 
   /// @nexus.operation "append-records"
   /// @nexus.varargs "records"
-  /// @nexus.no-wait python="append_records_no_wait"
+  /// @nexus.no-wait
   append: func(records: list<append-record>);
 }
 ```
 
 ```python
-stream.append("a", "b")  # returns at once, with no await
-
-
-def append_records_no_wait(nexus_client, request) -> None: ...
+handle = stream.append("a", "b")  # no await
 ```
 
-Both Python targets get the method:
+The method calls `start_operation_nowait` on the Nexus client of its target,
+with the arguments of `start_operation`. In Workflow code that is
+`temporalio.workflow.NexusClient`, and the handle is a
+`temporalio.workflow.NexusOperationHandle`. In client code it is
+`temporalio.client.NexusClient`, the handle is a
+`temporalio.client.NexusOperationHandle`, and the method keeps `rpc_metadata`
+and `rpc_timeout`. The Python SDK doesn't have `start_operation_nowait` yet.
 
-- In Workflow code, the helper takes the client of
-  `temporalio.workflow.create_nexus_client` for the service and its endpoint. A
-  service with no endpoint passes the Nexus client of the handle.
-- In client code, it takes the Nexus client of the handle. The method has no
-  `rpc_metadata` or `rpc_timeout`, since the helper makes the call later.
-
-Only Python generates it. A WIT shared with other languages gives the helper
-with `python=`, and the other languages keep the method that waits for its
-operation.
+Only Python generates it, and only for System Nexus. The other languages keep
+the method that waits for its operation.
 
 nexgen refuses the directive on a method that has a result, on a method that
-binds no operation, and on a method whose operation has `@nexus.poll`. A method
-can't have both `@nexus.no-wait` and `@nexus.close`, since the end of a block
-waits for the close.
+binds no operation, and on a method whose operation has `@nexus.poll`, an output
+transform, or a resource result. A method can't have both `@nexus.no-wait` and
+`@nexus.close`, since the end of a block waits for the close.
 
 ### Edge Cases and Error Conditions
 
@@ -2046,7 +2041,7 @@ The catalog currently declares these restrictions:
 | `@nexus.poll`                           | python               | required                |
 | `@nexus.context-propagation`            | go, java             | required                |
 | `@nexus.merge-from-function`            | java                 | not required by catalog |
-| `@nexus.no-wait`                        | python               | not required by catalog |
+| `@nexus.no-wait`                        | none                 | required                |
 
 <!-- annotation-availability:end -->
 
@@ -2888,12 +2883,10 @@ The method takes the items of that list parameter as positional arguments. See
 
 ### @nexus.no-wait
 
-**Placement:** Resource method **Syntax:**
-`@nexus.no-wait python="<support-helper>"`
+**Placement:** Resource method **Syntax:** `@nexus.no-wait`
 
-The method hands its request and a Nexus client to the support helper and
-returns `None`, with no wait for its operation. See
-[Methods With No Wait](#methods-with-no-wait).
+The method is a plain `def` that starts its operation with no wait and returns
+its handle. See [Methods With No Wait](#methods-with-no-wait).
 
 ---
 

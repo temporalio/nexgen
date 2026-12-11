@@ -11,6 +11,7 @@ import temporalio.workflow
 from ...models import (
     AppendRecord,
     AppendRecordsRequest,
+    AppendRecordsResponse,
     DescribeStreamRequest,
     DescribeStreamResponse,
     ReadRecordsRequest,
@@ -49,7 +50,7 @@ class Stream(typing.Generic[BodyT]):
     def append(
         self,
         *records: BodyT,
-    ) -> None:
+    ) -> temporalio.workflow.NexusOperationHandle[AppendRecordsResponse]:
         """Append values. The call returns before the Store writes them."""
         request = AppendRecordsRequest(
             ref=self.ref,
@@ -60,7 +61,11 @@ class Stream(typing.Generic[BodyT]):
             service="temporal.api.streamservice.v1.StreamService",
             endpoint=temporalio.nexus.system.TEMPORAL_SYSTEM_ENDPOINT,
         )
-        _support.append_records_no_wait(nexus_client, request)
+        return nexus_client.start_operation_nowait(
+            operation="AppendRecords",
+            input=request,
+            output_type=AppendRecordsResponse,
+        )
 
     async def read_page(
         self,
