@@ -870,6 +870,10 @@ impl<'a> TypePlanningContext<'a> {
                     no_wait: method.no_wait,
                     implementation: method.implementation.value().map(str::to_string),
                     implementation_type: method.implementation_type.value().map(str::to_string),
+                    implementation_type_import: method
+                        .implementation_type_import
+                        .value()
+                        .map(str::to_string),
                 })
             })
             .collect::<Result<Vec<_>>>()?;

@@ -1843,6 +1843,11 @@ impl<'a> ApiPlanner<'a> {
             module_imports.insert("temporalio.workflow".to_string());
         }
         module_imports.insert("types".to_string());
+        for method in resource.methods_for(target) {
+            if let Some(modules) = &method.implementation_type_import {
+                module_imports.extend(modules.split(',').map(|module| module.trim().to_string()));
+            }
+        }
         if client {
             // The RPC options of a client method.
             module_imports.insert("datetime".to_string());
@@ -2179,12 +2184,7 @@ impl<'a> ApiPlanner<'a> {
         });
         output.push_str(&resource_method_call_name(method, bound_operations, target));
         output.push_str("(\n");
-        // A support function makes its own call, so the method has no RPC options to give.
-        self.render_resource_method_params(
-            output,
-            method,
-            client && method.implementation.is_none(),
-        );
+        self.render_resource_method_params(output, method, client);
         output.push_str("    ) -> ");
         output.push_str(&result_annotation);
         output.push_str(":\n");
@@ -2222,8 +2222,13 @@ impl<'a> ApiPlanner<'a> {
                         render_workflow_method_nexus_client(output, service);
                         "nexus_client".to_string()
                     };
+                    let rpc_options = if client {
+                        ", rpc_metadata=rpc_metadata, rpc_timeout=rpc_timeout"
+                    } else {
+                        ""
+                    };
                     output.push_str(&format!(
-                        "        return _support.{function}({nexus_client}, {})\n",
+                        "        return _support.{function}({nexus_client}, {}{rpc_options})\n",
                         operation_input_wire_expr(operation)
                     ));
                 } else if method.no_wait {

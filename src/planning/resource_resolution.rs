@@ -133,6 +133,7 @@ pub(crate) struct ResolvedResourceMethodSpec {
     pub(crate) no_wait: bool,
     pub(crate) implementation: SelectedTextSpec,
     pub(crate) implementation_type: SelectedTextSpec,
+    pub(crate) implementation_type_import: SelectedTextSpec,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -455,6 +456,7 @@ fn resolve_resource_method(
             no_wait: method.no_wait,
             implementation: method.implementation.clone(),
             implementation_type: method.implementation_type.clone(),
+            implementation_type_import: method.implementation_type_import.clone(),
         });
     }
 
@@ -536,6 +538,7 @@ fn resolve_resource_method(
         no_wait: method.no_wait,
         implementation: method.implementation.clone(),
         implementation_type: method.implementation_type.clone(),
+        implementation_type_import: method.implementation_type_import.clone(),
     })
 }
 

@@ -205,6 +205,8 @@ pub(crate) struct PlannedResourceMethod {
     pub(crate) implementation: Option<String>,
     /// The return type of the `@nexus.impl` function. A method with `@nexus.no-wait` has none.
     pub(crate) implementation_type: Option<String>,
+    /// The modules that the return type uses, separated by commas.
+    pub(crate) implementation_type_import: Option<String>,
 }
 
 impl PlannedResource {
@@ -475,6 +477,7 @@ mod tests {
             no_wait: false,
             implementation: None,
             implementation_type: None,
+            implementation_type_import: None,
         }
     }
 

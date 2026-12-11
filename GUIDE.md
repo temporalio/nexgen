@@ -973,10 +973,11 @@ Python ignores it, because the handle type comes from the operation output.
 `@nexus.impl python="<function>" python-type="<type>"` makes a resource method a
 plain `def` that builds its request and returns
 `<function>(nexus_client, request)`. The function is in the `--support-package`.
-nexgen can't read its return type from the support code, so `python-type` names
-it, as an awaitable for an async function. The directive needs System Nexus, and
-only Python generates it. A shared WIT gives the function with `python=`, and
-the other languages keep the generated call.
+nexgen can't read the return type from the support code, so `python-type` gives
+it. An async function returns an awaitable. `python-type-import` gives the
+modules that the type uses, separated by commas. The directive needs System
+Nexus, and only Python generates it. A shared WIT gives the function with
+`python=`, and the other languages keep the generated call.
 
 ```wit
 resource %stream {
@@ -989,14 +990,13 @@ resource %stream {
 ```
 
 ```python
-def append_records(nexus_client, request): ...  # returns the handle
+def append_records(nexus_client, request, *, rpc_metadata=None, rpc_timeout=None): ...
 ```
 
 With `@nexus.no-wait`, as here, the method returns the handle of its operation,
-and the directive takes no `python-type`. Both targets pass their Nexus client,
-since client code has no client to make one from. Workflow code makes one with
-`temporalio.workflow.create_nexus_client`. The method has no `rpc_metadata` or
-`rpc_timeout`.
+and the directive takes no `python-type`. Both targets give the function their
+Nexus client, because client code has no other way to get one. A client method
+also gives `rpc_metadata` and `rpc_timeout` as keywords.
 
 nexgen refuses the directive on a method that binds no operation, has
 `@nexus.close`, or returns a resource with `@nexus.close`, and when its
@@ -2924,7 +2924,8 @@ its handle. See [Methods With No Wait](#methods-with-no-wait).
 ### @nexus.impl
 
 **Placement:** Resource method **Syntax:**
-`@nexus.impl python="<function>" python-type="<type>"`
+`@nexus.impl python="<function>" python-type="<type>"`, with optional
+`python-type-import="<modules>"`
 
 The method calls the support function with its Nexus client and its request, and
 returns what the function returns. A method with `@nexus.no-wait` takes no

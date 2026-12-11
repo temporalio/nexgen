@@ -778,6 +778,8 @@ pub struct ResourceMethodSpec<F: TypeFamily = AuthoredFamily> {
     pub implementation: F::Text,
     /// The return type of the `@nexus.impl` function. A method with `@nexus.no-wait` has none.
     pub implementation_type: F::Text,
+    /// The modules that the return type uses, separated by commas.
+    pub implementation_type_import: F::Text,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -847,6 +849,7 @@ impl<F: TypeFamily> ResourceMethodSpec<F> {
             no_wait: self.no_wait,
             implementation: map.map_text(self.implementation),
             implementation_type: map.map_text(self.implementation_type),
+            implementation_type_import: map.map_text(self.implementation_type_import),
         }
     }
 }

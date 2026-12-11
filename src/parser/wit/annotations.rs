@@ -490,7 +490,7 @@ const CATALOG: &[Annotation] = {
             name: "impl",
             sites: &[Method],
             keys: &["value"],
-            language_keys: &["", "type"],
+            language_keys: &["", "type", "type-import"],
             repeatable: false,
             // An SDK needs the support function before its language can take the directive, so a
             // shared WIT gives it with `python=` and the other languages keep the generated call.

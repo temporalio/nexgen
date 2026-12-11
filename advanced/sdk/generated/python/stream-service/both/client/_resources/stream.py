@@ -59,6 +59,8 @@ class Stream(typing.Generic[BodyT]):
         self,
         *records: BodyT,
         producer: Producer | None = None,
+        rpc_metadata: collections.abc.Mapping[str, str | bytes] | None = None,
+        rpc_timeout: datetime.timedelta | None = None,
     ) -> temporalio.client.NexusOperationHandle[AppendRecordsResponse]:
         """Append values. The call returns before the Store writes them."""
         request = AppendRecordsRequest(
@@ -70,7 +72,12 @@ class Stream(typing.Generic[BodyT]):
             ),
             records=[AppendRecord(body=value) for value in records],
         )
-        return _support.append_records(self._nexus_client, request)
+        return _support.append_records(
+            self._nexus_client,
+            request,
+            rpc_metadata=rpc_metadata,
+            rpc_timeout=rpc_timeout,
+        )
 
     async def read_page(
         self,

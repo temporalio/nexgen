@@ -3023,7 +3023,7 @@ fn build_resource_method(
     let varargs = build_resource_method_varargs(&params, &directives, path, &context)?;
     let api_omitted = build_resource_method_api_omit(&directives, path, &context)?;
     let no_wait = directive(&directives, "no-wait", path, &context)?.is_some();
-    let (implementation, implementation_type) =
+    let (implementation, implementation_type, implementation_type_import) =
         build_resource_method_impl(no_wait, &directives, path, &context, language)?;
 
     let method = ResourceMethodSpec {
@@ -3039,6 +3039,7 @@ fn build_resource_method(
         no_wait,
         implementation,
         implementation_type,
+        implementation_type_import,
     };
     Ok((method, close))
 }
@@ -3052,7 +3053,7 @@ fn build_resource_method_impl(
     path: &Path,
     context: &str,
     language: Language,
-) -> Result<(LanguageStringSpec, LanguageStringSpec)> {
+) -> Result<(LanguageStringSpec, LanguageStringSpec, LanguageStringSpec)> {
     let Some(impl_directive) = directive(directives, "impl", path, context)? else {
         return Ok(Default::default());
     };
@@ -3085,7 +3086,8 @@ fn build_resource_method_impl(
             "needs `{key}-type` for the return type of the `{key}` function"
         )));
     }
-    Ok((function, return_type))
+    let type_import = directive_prefixed_language_string(impl_directive, "type-import");
+    Ok((function, return_type, type_import))
 }
 
 /// A method that no target keeps has no use, so the directive must leave one target its method.
