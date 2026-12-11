@@ -938,15 +938,13 @@ async def publish(self, *records: BodyT) -> int: ...
 
 ### Methods With No Wait
 
-`@nexus.no-wait` makes a resource method a plain `def`. The method builds its
-request, starts its operation with no wait, and returns the handle of the
-operation. The caller can drop the handle, or await its result later. The WIT
-function has no result. The handle is typed with the result of the operation.
+`@nexus.no-wait` makes a resource method a plain `def` that starts its operation
+and returns its handle without waiting. The handle is typed with the result of
+the operation. The directive needs System Nexus, and only Python generates it.
+The other languages keep the method that waits.
 
 ```wit
 resource %stream {
-  constructor(ref: stream-ref);
-
   /// @nexus.operation "append-records"
   /// @nexus.varargs "records"
   /// @nexus.no-wait
@@ -955,24 +953,18 @@ resource %stream {
 ```
 
 ```python
-handle = stream.append("a", "b")  # no await
+def append(self, *records: BodyT) -> NexusOperationHandle[AppendRecordsResponse]: ...
 ```
 
 The method calls `start_operation_nowait` on the Nexus client of its target,
-with the arguments of `start_operation`. In Workflow code that is
-`temporalio.workflow.NexusClient`, and the handle is a
-`temporalio.workflow.NexusOperationHandle`. In client code it is
-`temporalio.client.NexusClient`, the handle is a
-`temporalio.client.NexusOperationHandle`, and the method keeps `rpc_metadata`
-and `rpc_timeout`. The Python SDK doesn't have `start_operation_nowait` yet.
+with the arguments of `start_operation`. The Python SDK doesn't have
+`start_operation_nowait` yet. `NexusOperationHandle` comes from
+`temporalio.workflow` in Workflow code. In client code it comes from
+`temporalio.client`, and the method keeps `rpc_metadata` and `rpc_timeout`.
 
-Only Python generates it, and only for System Nexus. The other languages keep
-the method that waits for its operation.
-
-nexgen refuses the directive on a method that has a result, on a method that
-binds no operation, and on a method whose operation has `@nexus.poll`, an output
-transform, or a resource result. A method can't have both `@nexus.no-wait` and
-`@nexus.close`, since the end of a block waits for the close.
+nexgen refuses the directive on a method that has a result, binds no operation,
+or has `@nexus.close`, and when its operation has `@nexus.poll`, an output
+transform, or a resource result.
 
 ### Edge Cases and Error Conditions
 
