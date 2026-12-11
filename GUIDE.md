@@ -997,8 +997,10 @@ since client code has no client to make one from. Workflow code makes one with
 `temporalio.workflow.create_nexus_client`. The method has no `rpc_metadata` or
 `rpc_timeout`.
 
-nexgen refuses the directive on a method that binds no operation, and when its
-operation has `@nexus.poll`.
+nexgen refuses the directive on a method that binds no operation, has
+`@nexus.close`, or returns a resource with `@nexus.close`, and when its
+operation has `@nexus.poll`. Both uses of `@nexus.close` put the method in an
+`async with` block, which needs an `async def`.
 
 ### Edge Cases and Error Conditions
 

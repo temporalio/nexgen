@@ -556,6 +556,24 @@ fn check_method_directive_operation(
     } else {
         return Ok(());
     };
+    // A call that returns a closable resource is wrapped for `async with`, which needs a
+    // coroutine function, and the method of a support function is a plain `def`.
+    if let Some(result) = &method.result
+        && let TypeSpec::Resource(result_resource) = &result.result_type
+        && service
+            .resource(result_resource.as_str())
+            .is_some_and(|result_resource| result_resource.close.is_some())
+    {
+        return Err(Error::InvalidResourceMethod {
+            service: service.name.clone(),
+            resource: resource.name.to_upper_camel_case(),
+            method: method.name.to_string(),
+            reason: format!(
+                "has `{directive}`, but returns `{}`, a resource with `@nexus.close`",
+                result_resource.as_str()
+            ),
+        });
+    }
     let reason = match operation {
         None => format!("has `{directive}`, but binds to no operation"),
         Some(operation)
