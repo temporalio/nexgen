@@ -198,7 +198,7 @@ pub(crate) struct PlannedResourceMethod {
     /// source.
     pub(crate) sourced_params: BTreeMap<GenerationTarget, BTreeSet<String>>,
     pub(crate) binding: PlannedResourceMethodBindingSpec,
-    /// From `@nexus.no-wait`: the method starts its operation with no wait and returns its handle.
+    /// Set by `@nexus.no-wait`. The method returns the handle of its operation without waiting.
     pub(crate) no_wait: bool,
     /// The support function of `@nexus.impl` for the selected language, which the method calls
     /// with its request in place of its operation call.

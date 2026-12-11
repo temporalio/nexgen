@@ -771,7 +771,7 @@ pub struct ResourceMethodSpec<F: TypeFamily = AuthoredFamily> {
     /// Targets whose resource class leaves this method out, from `@nexus.api-omit`. The bound
     /// operation stays in the service and in every other target.
     pub api_omitted: BTreeSet<GenerationTarget>,
-    /// From `@nexus.no-wait`: the method starts its operation with no wait and returns its handle.
+    /// Set by `@nexus.no-wait`. The method returns the handle of its operation without waiting.
     pub no_wait: bool,
     /// From `@nexus.impl`: the support function that the method calls with its request, in place
     /// of its operation call. A language with no function keeps the generated call.

@@ -1805,9 +1805,8 @@ impl<'a> ApiPlanner<'a> {
             }
         }
         if workflow && service.endpoint.is_some() {
-            // A method that doesn't wait starts its operation itself, and a method with a support
-            // function hands its request to the function. So an operation with no public function
-            // and no other caller here needs no function.
+            // No-wait and impl methods don't call the private function of their operation. Skip
+            // the function when nothing else calls it.
             let operation_functions = bound_operations
                 .iter()
                 .filter(|bound_operation| {
@@ -2158,8 +2157,6 @@ impl<'a> ApiPlanner<'a> {
             PlannedResourceMethodBindingSpec::Stub => None,
         };
         // A method returns what its operation returns, so an output transform changes its type.
-        // A method that doesn't wait returns the handle of its operation, and a method with a
-        // support function returns what the function returns.
         let result_annotation = match bound_operation {
             Some(operation) if method.no_wait => {
                 no_wait_handle_annotation(service, operation, target)
@@ -8781,8 +8778,8 @@ fn render_workflow_operation_handle(
     }
 }
 
-/// Sets `nexus_client` in a Workflow method that starts its operation itself. A service with no
-/// endpoint uses the client of the handle, as its other calls do.
+/// Sets `nexus_client` in a Workflow method. A service with no endpoint uses the client of the
+/// handle, as its other calls do.
 fn render_workflow_method_nexus_client(output: &mut String, service: &RenderedService<'_>) {
     let Some(endpoint) = service.endpoint.as_deref() else {
         output.push_str("        nexus_client = getattr(self, \"_nexus_client\")\n");
@@ -8806,8 +8803,8 @@ fn render_workflow_method_nexus_client(output: &mut String, service: &RenderedSe
     output.push_str(",\n        )\n");
 }
 
-/// The return annotation of a method with `@nexus.no-wait`: the handle of its operation, from the
-/// Nexus client of the target.
+/// The return type of a method with `@nexus.no-wait`. The handle class comes from the module of
+/// the target.
 fn no_wait_handle_annotation(
     service: &RenderedService<'_>,
     operation: &RenderedOperation<'_>,
@@ -8885,11 +8882,11 @@ fn render_resource_nexus_start_operation(
     render_resource_nexus_start_call(output, operation, input_expr, receiver, "start_operation");
 }
 
-/// The SDKs have no sync start yet. A method with `@nexus.no-wait` needs this method on the Nexus
-/// client of each target. It takes the arguments of `start_operation` and returns the handle.
+/// The Nexus client of each target needs this method for `@nexus.no-wait`. It takes the arguments
+/// of `start_operation`.
 const NO_WAIT_START: &str = "start_operation_nowait";
 
-/// The call of `method` on `nexus_client` for the start of `operation`, through its closing line.
+/// The `nexus_client.<method>(...)` call that starts `operation`.
 fn render_resource_nexus_start_call(
     output: &mut String,
     operation: &RenderedOperation<'_>,
@@ -10964,8 +10961,7 @@ fn render_client_operation_body(
     }
 }
 
-/// The call of `method` on the client `client` that starts an operation for `request`, through its
-/// closing line.
+/// The `client.<method>(...)` call that starts `operation` for `request`.
 fn render_client_start_operation(
     output: &mut String,
     target: GenerationTarget,
