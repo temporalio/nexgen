@@ -941,7 +941,7 @@ async def publish(self, *records: BodyT) -> int: ...
 `@nexus.no-wait` makes a resource method a plain `def` that starts its operation
 and returns its handle without waiting. The handle is typed with the result of
 the operation. The directive needs System Nexus, and only Python generates it.
-The other languages keep the method that waits.
+Other generators ignore it.
 
 ```wit
 resource %stream {
