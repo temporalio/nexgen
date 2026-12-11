@@ -771,6 +771,9 @@ pub struct ResourceMethodSpec<F: TypeFamily = AuthoredFamily> {
     /// Targets whose resource class leaves this method out, from `@nexus.api-omit`. The bound
     /// operation stays in the service and in every other target.
     pub api_omitted: BTreeSet<GenerationTarget>,
+    /// The support helper of `@nexus.no-wait`, which takes the Nexus client and the request in
+    /// place of a call that waits. A language with no helper keeps the call that waits.
+    pub no_wait: F::Text,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -837,6 +840,7 @@ impl<F: TypeFamily> ResourceMethodSpec<F> {
             operation_name: self.operation_name,
             varargs: self.varargs,
             api_omitted: self.api_omitted,
+            no_wait: map.map_text(self.no_wait),
         }
     }
 }

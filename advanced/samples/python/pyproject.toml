@@ -26,6 +26,9 @@ line-length = 88
 target-version = "py311"
 [tool.basedpyright]
 exclude = [".venv"]
+# The client interceptor takes the typed `StartNexusOperationInput` of the SDK's System Nexus
+# client support, which the released SDK doesn't have. The SDK stages type-check it.
+ignore = ["wit/event_log/client/_system_nexus_interceptor.py"]
 reportAny = false
 reportExplicitAny = false
 reportPrivateUsage = false

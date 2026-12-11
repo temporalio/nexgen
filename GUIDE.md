@@ -24,6 +24,7 @@ of `@nexus` directives.
   - [Resource Return Binding](#resource-return-binding)
   - [Closing a Resource](#closing-a-resource)
   - [Variadic Items](#variadic-items)
+  - [Methods With No Wait](#methods-with-no-wait)
   - [Edge Cases and Error Conditions](#edge-cases-and-error-conditions)
 - [Proto-Backed Models](#proto-backed-models)
   - [Transfer-Type Conversion](#transfer-type-conversion)
@@ -934,6 +935,60 @@ resource %stream {
 ```python
 async def publish(self, *records: BodyT) -> int: ...
 ```
+
+### Methods With No Wait
+
+`@nexus.no-wait python="<support-helper>"` makes a resource method synchronous.
+The method builds its request, hands it to the support helper with a Nexus
+client, and returns `None`. The helper is a sync function in the
+`--support-package`. It decides when and how the operation starts, for example
+by queueing the requests of one resource in call order. The method has no
+result, so its WIT function declares none. Its operation can still return one,
+and the helper decides what becomes of it.
+
+```wit
+resource event-log {
+  constructor(log-id: string);
+
+  /// @nexus.operation "append-events"
+  /// @nexus.varargs "events"
+  /// @nexus.no-wait python="append_events_no_wait"
+  append: func(events: list<string>);
+
+  /// @nexus.operation "flush-log"
+  flush: func() -> flush-log-response;
+}
+```
+
+```python
+log.append("started", "running")  # returns at once, with no await
+await log.flush()
+
+
+def append_events_no_wait(nexus_client, request) -> None: ...
+```
+
+Both Python targets get the method:
+
+- In Workflow code, the helper takes the client of
+  `temporalio.workflow.create_nexus_client` for the service and its endpoint,
+  which the operation would start with. A service with no endpoint passes the
+  Nexus client of the handle.
+- In client code, it takes the Nexus client of the handle. The method has no
+  `rpc_metadata` or `rpc_timeout`, since the helper makes the call later.
+
+Only Python generates it. A positional helper fails generation for the other
+languages, and so does a helper for another language, such as `typescript=`. A
+WIT shared with other languages names the helper with `python=`. The other
+languages then keep the method that waits for its operation.
+
+nexgen refuses the directive on a method that has a result, on a method that
+binds no operation, and on a method whose operation has `@nexus.poll`. A method
+can't have both `@nexus.no-wait` and `@nexus.close`, since the end of a block
+waits for the close.
+
+The [event-log sample](advanced/samples/inputs/event-log.wit) has an `append`
+that doesn't wait and a `flush` that does.
 
 ### Edge Cases and Error Conditions
 
@@ -1925,6 +1980,7 @@ below, such as protobuf bindings, function signatures, and conflicting options.
 | `@nexus.add-rpc-compatible-with`        | type alias                                                                                    |
 | `@nexus.close`                          | resource method                                                                               |
 | `@nexus.varargs`                        | resource method                                                                               |
+| `@nexus.no-wait`                        | resource method                                                                               |
 
 <!-- annotation-placements:end -->
 
@@ -2001,6 +2057,7 @@ The catalog currently declares these restrictions:
 | `@nexus.poll`                           | python               | required                |
 | `@nexus.context-propagation`            | go, java             | required                |
 | `@nexus.merge-from-function`            | java                 | not required by catalog |
+| `@nexus.no-wait`                        | python               | not required by catalog |
 
 <!-- annotation-availability:end -->
 
@@ -2837,6 +2894,17 @@ Marks the method that ends the resource. Its parameters must be optional. See
 
 The method takes the items of that list parameter as positional arguments. See
 [Variadic Items](#variadic-items).
+
+---
+
+### @nexus.no-wait
+
+**Placement:** Resource method **Syntax:**
+`@nexus.no-wait python="<support-helper>"`
+
+The method hands its request and a Nexus client to the support helper and
+returns `None`, with no wait for its operation. See
+[Methods With No Wait](#methods-with-no-wait).
 
 ---
 

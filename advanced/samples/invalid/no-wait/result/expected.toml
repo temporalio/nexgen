@@ -1,0 +1,9 @@
+languages = ["python"]
+targets = ["workflow"]
+
+[error]
+kind = "invalid-wit-directive"
+contains = [
+  "invalid WIT directive `@nexus.no-wait` on interface `log-service` resource `Log` method `Append`",
+  "needs a method with no result, since the method doesn't wait for the operation",
+]

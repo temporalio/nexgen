@@ -1,0 +1,9 @@
+languages = ["python"]
+system_nexus = true
+targets = ["workflow", "client"]
+
+[error]
+kind = "invalid-resource-method"
+contains = [
+  "resource method `LogService.Log.read` is invalid: has `@nexus.no-wait`, but its operation `Read` has `@nexus.poll`",
+]

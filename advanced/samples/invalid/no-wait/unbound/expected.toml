@@ -1,0 +1,8 @@
+languages = ["python"]
+targets = ["workflow"]
+
+[error]
+kind = "invalid-resource-method"
+contains = [
+  "resource method `LogService.Log.write` is invalid: has `@nexus.no-wait`, but binds to no operation",
+]

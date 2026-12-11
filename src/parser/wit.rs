@@ -3022,6 +3022,7 @@ fn build_resource_method(
     let close = build_resource_method_close(&params, &directives, path, &context)?;
     let varargs = build_resource_method_varargs(&params, &directives, path, &context)?;
     let api_omitted = build_resource_method_api_omit(&directives, path, &context)?;
+    let no_wait = build_resource_method_no_wait(result.as_ref(), &directives, path, &context)?;
 
     let method = ResourceMethodSpec {
         name: method_name,
@@ -3033,8 +3034,58 @@ fn build_resource_method(
         operation_name: build_resource_method_operation_name(&directives, path, &context)?,
         varargs,
         api_omitted,
+        no_wait,
     };
     Ok((method, close))
+}
+
+/// Reads `@nexus.no-wait` on a resource method. Each language value is a support helper that
+/// takes the Nexus client and the request. The method returns before the operation starts, so it
+/// has no result to give.
+fn build_resource_method_no_wait(
+    result: Option<&ResourceResultSpec>,
+    directives: &[Directive],
+    path: &Path,
+    context: &str,
+) -> Result<LanguageStringSpec> {
+    let Some(directive) = directive(directives, "no-wait", path, context)? else {
+        return Ok(LanguageStringSpec::default());
+    };
+    let invalid = |reason: String| Error::InvalidWitDirective {
+        path: path.to_path_buf(),
+        context: context.to_string(),
+        directive: "@nexus.no-wait".to_string(),
+        reason,
+    };
+    let spec = directive_language_string(directive);
+    if spec.default.is_none() && spec.by_language.is_empty() {
+        return Err(invalid(
+            "needs a support helper that takes the Nexus client and the request".to_string(),
+        ));
+    }
+    for (language, helper) in spec
+        .default
+        .iter()
+        .map(|helper| ("default", helper.as_str()))
+        .chain(
+            spec.by_language
+                .iter()
+                .map(|(language, helper)| (language_key(*language), helper.as_str())),
+        )
+    {
+        if !is_valid_support_helper_path(helper) {
+            return Err(invalid(format!(
+                "invalid `{language}` support helper `{helper}`"
+            )));
+        }
+    }
+    if result.is_some() {
+        return Err(invalid(
+            "needs a method with no result, since the method doesn't wait for the operation"
+                .to_string(),
+        ));
+    }
+    Ok(spec)
 }
 
 /// A method that no target keeps has no use, so the directive must leave one target its method.

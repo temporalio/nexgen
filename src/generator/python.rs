@@ -1804,16 +1804,33 @@ impl<'a> ApiPlanner<'a> {
                 module_imports.extend(field.imports.module_imports.iter().cloned());
             }
         }
-        if workflow && !bound_operations.is_empty() && service.endpoint.is_some() {
+        // A method that doesn't wait never calls the private helper of its operation, so an
+        // operation with no public function and no other caller here needs no function.
+        let operation_functions = bound_operations
+            .iter()
+            .filter(|bound_operation| {
+                let operation = bound_operation.operation;
+                !operation.api_omitted_for(GenerationTarget::Workflow)
+                    || resource.methods_for(target).any(|method| {
+                        method.no_wait.is_none()
+                            && matches!(
+                                &method.binding,
+                                PlannedResourceMethodBindingSpec::Operation { operation_name, .. }
+                                    if operation_name == operation.name
+                            )
+                    })
+            })
+            .collect::<Vec<_>>();
+        if workflow && !operation_functions.is_empty() && service.endpoint.is_some() {
             body.push_str("\n\n");
-            for (index, bound_operation) in bound_operations.iter().enumerate() {
+            for (index, bound_operation) in operation_functions.iter().enumerate() {
                 render_operation_functions(
                     &mut body,
                     GenerationTarget::Workflow,
                     service,
                     bound_operation.operation,
                 );
-                if index + 1 != bound_operations.len() {
+                if index + 1 != operation_functions.len() {
                     body.push_str("\n\n");
                 }
             }
@@ -2135,8 +2152,11 @@ impl<'a> ApiPlanner<'a> {
                 .map(|bound_operation| bound_operation.operation),
             PlannedResourceMethodBindingSpec::Stub => None,
         };
+        let no_wait = method.no_wait.as_deref();
         // A method returns what its operation returns, so an output transform changes its type.
+        // A method that doesn't wait has no result to return.
         let result_annotation = match bound_operation {
+            _ if no_wait.is_some() => "None".to_string(),
             Some(operation) if operation.output_transform_expr.is_some() => {
                 operation_result_annotation(operation)
             }
@@ -2149,10 +2169,15 @@ impl<'a> ApiPlanner<'a> {
         );
         let param_exprs = self.resource_method_param_exprs(method);
         let optional_params = resource_method_optional_params(method);
-        output.push_str("    async def ");
+        output.push_str(if no_wait.is_some() {
+            "    def "
+        } else {
+            "    async def "
+        });
         output.push_str(&resource_method_call_name(method, bound_operations, target));
         output.push_str("(\n");
-        self.render_resource_method_params(output, method, client);
+        // The helper makes the call later, so the RPC options of this call have nothing to set.
+        self.render_resource_method_params(output, method, client && no_wait.is_none());
         output.push_str("    ) -> ");
         output.push_str(&result_annotation);
         output.push_str(":\n");
@@ -2176,7 +2201,22 @@ impl<'a> ApiPlanner<'a> {
                     self.api_plan,
                     target,
                 );
-                if client {
+                if let Some(helper) = no_wait {
+                    render_resource_method_request(output, &request_expr);
+                    let nexus_client = if client {
+                        format!(
+                            "self.{}",
+                            resource_client_identifier(resource, "_nexus_client")
+                        )
+                    } else {
+                        render_workflow_method_nexus_client(output, service);
+                        "nexus_client".to_string()
+                    };
+                    output.push_str(&format!(
+                        "        _support.{helper}({nexus_client}, {})\n",
+                        operation_input_wire_expr(operation)
+                    ));
+                } else if client {
                     render_resource_method_request(output, &request_expr);
                     let client = format!(
                         "self.{}",
@@ -8696,6 +8736,31 @@ fn render_workflow_operation_handle(
     } else {
         output.push_str(&request_operation_call(operation));
     }
+}
+
+/// Sets `nexus_client` in a Workflow method that hands its request to a support helper. A service
+/// with no endpoint uses the client of the handle, as its other calls do.
+fn render_workflow_method_nexus_client(output: &mut String, service: &RenderedService<'_>) {
+    let Some(endpoint) = service.endpoint.as_deref() else {
+        output.push_str("        nexus_client = getattr(self, \"_nexus_client\")\n");
+        return;
+    };
+    render_temporalio_workflow_runtime_imports(
+        output,
+        service,
+        &["create_nexus_client".to_string()],
+        "        ",
+    );
+    output.push_str("        nexus_client = ");
+    output.push_str(&temporalio_workflow_value_expr(
+        service,
+        "temporalio.workflow.create_nexus_client",
+    ));
+    output.push_str("(\n            service=");
+    output.push_str(&python_string_literal(service.wire_name));
+    output.push_str(",\n            endpoint=");
+    output.push_str(&python_endpoint_expr(endpoint));
+    output.push_str(",\n        )\n");
 }
 
 /// The call of an operation's private helper with `request`.

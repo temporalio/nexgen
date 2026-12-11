@@ -14,7 +14,7 @@ use crate::spec::{
     ApiSpec, ApiSpecTransform, ExternalTypeSpec, FieldPolicy, IntSpec, JsonModelSpec,
     OperationSpec, RecordFieldSpec, RecordSpec, ResourceFieldSpec, ResourceMethodSpec,
     ResourceResultSpec, ResourceSpec, SelectedFamily, SelectedResourceType, SelectedTextSpec,
-    ServiceSpec, Symbol, TypeFamily, TypeSpec,
+    ServiceSpec, Symbol, TextSpec, TypeFamily, TypeSpec,
 };
 use crate::spec::{ApiSpecLeaf, CompilerPass};
 
@@ -130,6 +130,7 @@ pub(crate) struct ResolvedResourceMethodSpec {
     pub(crate) api_omitted: BTreeSet<GenerationTarget>,
     pub(crate) sourced_params: BTreeMap<GenerationTarget, BTreeSet<String>>,
     pub(crate) binding: ResolvedResourceMethodBinding,
+    pub(crate) no_wait: SelectedTextSpec,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -436,6 +437,7 @@ fn resolve_resource_method(
                 ),
             });
         }
+        check_no_wait_operation(service, resource, method, Some(operation))?;
         return Ok(ResolvedResourceMethodSpec {
             name: method.name.clone(),
             doc: method.doc.clone(),
@@ -448,6 +450,7 @@ fn resolve_resource_method(
                 operation_name: operation.name.clone(),
                 request_plan,
             },
+            no_wait: method.no_wait.clone(),
         });
     }
 
@@ -503,6 +506,13 @@ fn resolve_resource_method(
         }
     };
 
+    let operation = match &binding {
+        ResolvedResourceMethodBinding::Operation { operation_name, .. } => {
+            service.operation(operation_name)
+        }
+        ResolvedResourceMethodBinding::Stub => None,
+    };
+    check_no_wait_operation(service, resource, method, operation)?;
     let (params, sourced_params) = match &binding {
         ResolvedResourceMethodBinding::Operation { request_plan, .. } => (
             bytes_bound_params(spec, &method.params, request_plan),
@@ -519,6 +529,42 @@ fn resolve_resource_method(
         api_omitted: method.api_omitted.clone(),
         sourced_params,
         binding,
+        no_wait: method.no_wait.clone(),
+    })
+}
+
+/// A method that doesn't wait hands its request to the support helper of `@nexus.no-wait`. A stub
+/// has no operation to hand it to, and a poll replaces the method with iterators that wait for
+/// each page.
+fn check_no_wait_operation(
+    service: &ServiceSpec<SelectedFamily>,
+    resource: &ResourceSpec<SelectedFamily>,
+    method: &ResourceMethodSpec<SelectedFamily>,
+    operation: Option<&OperationSpec<SelectedFamily>>,
+) -> Result<()> {
+    if method.no_wait.is_empty() {
+        return Ok(());
+    }
+    let reason = match operation {
+        None => "has `@nexus.no-wait`, but binds to no operation".to_string(),
+        Some(operation)
+            if operation
+                .poll
+                .as_ref()
+                .is_some_and(|poll| !poll.next.is_empty()) =>
+        {
+            format!(
+                "has `@nexus.no-wait`, but its operation `{}` has `@nexus.poll`",
+                operation.name
+            )
+        }
+        Some(_) => return Ok(()),
+    };
+    Err(Error::InvalidResourceMethod {
+        service: service.name.clone(),
+        resource: resource.name.to_upper_camel_case(),
+        method: method.name.to_string(),
+        reason,
     })
 }
 
