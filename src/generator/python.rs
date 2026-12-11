@@ -1805,8 +1805,9 @@ impl<'a> ApiPlanner<'a> {
             }
         }
         if workflow && service.endpoint.is_some() {
-            // A method that doesn't wait starts its operation itself, so an operation with no
-            // public function and no other caller here needs no function.
+            // A method that doesn't wait starts its operation itself, and a method with a support
+            // function hands its request to the function. So an operation with no public function
+            // and no other caller here needs no function.
             let operation_functions = bound_operations
                 .iter()
                 .filter(|bound_operation| {
@@ -1814,6 +1815,7 @@ impl<'a> ApiPlanner<'a> {
                     !operation.api_omitted_for(GenerationTarget::Workflow)
                         || resource.methods_for(target).any(|method| {
                             !method.no_wait
+                                && method.implementation.is_none()
                                 && matches!(
                                     &method.binding,
                                     PlannedResourceMethodBindingSpec::Operation {
@@ -2151,11 +2153,13 @@ impl<'a> ApiPlanner<'a> {
             PlannedResourceMethodBindingSpec::Stub => None,
         };
         // A method returns what its operation returns, so an output transform changes its type.
-        // A method that doesn't wait returns the handle of its operation.
+        // A method that doesn't wait returns the handle of its operation, and a method with a
+        // support function returns what the function returns.
         let result_annotation = match bound_operation {
             Some(operation) if method.no_wait => {
                 no_wait_handle_annotation(service, operation, target)
             }
+            _ if let Some(return_type) = &method.implementation_type => return_type.clone(),
             Some(operation) if operation.output_transform_expr.is_some() => {
                 operation_result_annotation(operation)
             }
@@ -2168,14 +2172,19 @@ impl<'a> ApiPlanner<'a> {
         );
         let param_exprs = self.resource_method_param_exprs(method);
         let optional_params = resource_method_optional_params(method);
-        output.push_str(if method.no_wait {
+        output.push_str(if method.no_wait || method.implementation.is_some() {
             "    def "
         } else {
             "    async def "
         });
         output.push_str(&resource_method_call_name(method, bound_operations, target));
         output.push_str("(\n");
-        self.render_resource_method_params(output, method, client);
+        // A support function makes its own call, so the method has no RPC options to give.
+        self.render_resource_method_params(
+            output,
+            method,
+            client && method.implementation.is_none(),
+        );
         output.push_str("    ) -> ");
         output.push_str(&result_annotation);
         output.push_str(":\n");
@@ -2199,7 +2208,25 @@ impl<'a> ApiPlanner<'a> {
                     self.api_plan,
                     target,
                 );
-                if method.no_wait {
+                if let Some(function) = &method.implementation {
+                    render_resource_method_request(output, &request_expr);
+                    // Client code has no ambient Nexus client to make one from, so the function
+                    // takes the client of the target. Workflow code passes one too, so the
+                    // function has one signature for both targets.
+                    let nexus_client = if client {
+                        format!(
+                            "self.{}",
+                            resource_client_identifier(resource, "_nexus_client")
+                        )
+                    } else {
+                        render_workflow_method_nexus_client(output, service);
+                        "nexus_client".to_string()
+                    };
+                    output.push_str(&format!(
+                        "        return _support.{function}({nexus_client}, {})\n",
+                        operation_input_wire_expr(operation)
+                    ));
+                } else if method.no_wait {
                     render_resource_method_request(output, &request_expr);
                     if client {
                         let client = format!(

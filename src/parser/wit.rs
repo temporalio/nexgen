@@ -3023,6 +3023,8 @@ fn build_resource_method(
     let varargs = build_resource_method_varargs(&params, &directives, path, &context)?;
     let api_omitted = build_resource_method_api_omit(&directives, path, &context)?;
     let no_wait = build_resource_method_no_wait(result.as_ref(), &directives, path, &context)?;
+    let (implementation, implementation_type) =
+        build_resource_method_impl(no_wait, &directives, path, &context, language)?;
 
     let method = ResourceMethodSpec {
         name: method_name,
@@ -3035,8 +3037,55 @@ fn build_resource_method(
         varargs,
         api_omitted,
         no_wait,
+        implementation,
+        implementation_type,
     };
     Ok((method, close))
+}
+
+/// Reads `@nexus.impl` on a resource method, as the support function and its return type. nexgen
+/// can't read the type from the support code, so the directive names it. A method with
+/// `@nexus.no-wait` returns the handle of its operation, so it names no type.
+fn build_resource_method_impl(
+    no_wait: bool,
+    directives: &[Directive],
+    path: &Path,
+    context: &str,
+    language: Language,
+) -> Result<(LanguageStringSpec, LanguageStringSpec)> {
+    let Some(impl_directive) = directive(directives, "impl", path, context)? else {
+        return Ok(Default::default());
+    };
+    let invalid = |reason: String| Error::InvalidWitDirective {
+        path: path.to_path_buf(),
+        context: context.to_string(),
+        directive: "@nexus.impl".to_string(),
+        reason,
+    };
+    let function = build_operation_context_helper(directives, "impl", path, context)?;
+    if function.is_empty() {
+        return Err(invalid(
+            "needs a support function that takes the Nexus client and the request".to_string(),
+        ));
+    }
+    let return_type = directive_prefixed_language_string(impl_directive, "type");
+    let key = language_key(language);
+    if no_wait && !return_type.is_empty() {
+        return Err(invalid(
+            "takes no return type with `@nexus.no-wait`, since the method returns the handle of its \
+             operation"
+                .to_string(),
+        ));
+    }
+    if !no_wait
+        && function.for_language(language).is_some()
+        && return_type.for_language(language).is_none()
+    {
+        return Err(invalid(format!(
+            "needs `{key}-type` for the return type of the `{key}` function"
+        )));
+    }
+    Ok((function, return_type))
 }
 
 /// Reads `@nexus.no-wait` on a resource method. The method returns the handle of its operation in

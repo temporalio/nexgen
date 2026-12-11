@@ -1,0 +1,7 @@
+languages = ["python"]
+system_nexus = true
+targets = ["workflow", "client"]
+
+[error]
+kind = "invalid-wit-directive"
+contains = ["needs `python-type` for the return type of the `python` function"]

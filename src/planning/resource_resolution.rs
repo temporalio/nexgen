@@ -131,6 +131,8 @@ pub(crate) struct ResolvedResourceMethodSpec {
     pub(crate) sourced_params: BTreeMap<GenerationTarget, BTreeSet<String>>,
     pub(crate) binding: ResolvedResourceMethodBinding,
     pub(crate) no_wait: bool,
+    pub(crate) implementation: SelectedTextSpec,
+    pub(crate) implementation_type: SelectedTextSpec,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -437,7 +439,7 @@ fn resolve_resource_method(
                 ),
             });
         }
-        check_no_wait_operation(service, resource, method, Some(operation))?;
+        check_method_directive_operation(service, resource, method, Some(operation))?;
         return Ok(ResolvedResourceMethodSpec {
             name: method.name.clone(),
             doc: method.doc.clone(),
@@ -451,6 +453,8 @@ fn resolve_resource_method(
                 request_plan,
             },
             no_wait: method.no_wait,
+            implementation: method.implementation.clone(),
+            implementation_type: method.implementation_type.clone(),
         });
     }
 
@@ -512,7 +516,7 @@ fn resolve_resource_method(
         }
         ResolvedResourceMethodBinding::Stub => None,
     };
-    check_no_wait_operation(service, resource, method, operation)?;
+    check_method_directive_operation(service, resource, method, operation)?;
     let (params, sourced_params) = match &binding {
         ResolvedResourceMethodBinding::Operation { request_plan, .. } => (
             bytes_bound_params(spec, &method.params, request_plan),
@@ -530,23 +534,30 @@ fn resolve_resource_method(
         sourced_params,
         binding,
         no_wait: method.no_wait,
+        implementation: method.implementation.clone(),
+        implementation_type: method.implementation_type.clone(),
     })
 }
 
-/// A method with `@nexus.no-wait` returns the handle of its operation. A stub has no operation, a
-/// poll replaces the method with iterators that wait for each page, and a transform or a resource
-/// result makes the method return something other than what the handle gives.
-fn check_no_wait_operation(
+/// A method with `@nexus.no-wait` returns the handle of its operation, and one with `@nexus.impl`
+/// hands the request of its operation to a function. A stub has no operation, and a poll replaces
+/// the method with iterators that wait for each page. A transform or a resource result makes a
+/// method that doesn't wait return something other than what the handle gives.
+fn check_method_directive_operation(
     service: &ServiceSpec<SelectedFamily>,
     resource: &ResourceSpec<SelectedFamily>,
     method: &ResourceMethodSpec<SelectedFamily>,
     operation: Option<&OperationSpec<SelectedFamily>>,
 ) -> Result<()> {
-    if !method.no_wait {
+    let directive = if method.no_wait {
+        "@nexus.no-wait"
+    } else if !method.implementation.is_empty() {
+        "@nexus.impl"
+    } else {
         return Ok(());
-    }
+    };
     let reason = match operation {
-        None => "has `@nexus.no-wait`, but binds to no operation".to_string(),
+        None => format!("has `{directive}`, but binds to no operation"),
         Some(operation)
             if operation
                 .poll
@@ -554,13 +565,14 @@ fn check_no_wait_operation(
                 .is_some_and(|poll| !poll.next.is_empty()) =>
         {
             format!(
-                "has `@nexus.no-wait`, but its operation `{}` has `@nexus.poll`",
+                "has `{directive}`, but its operation `{}` has `@nexus.poll`",
                 operation.name
             )
         }
         Some(operation)
-            if operation.output_transform().is_some()
-                || matches!(operation.output_type(), Some(TypeSpec::Resource(_))) =>
+            if method.no_wait
+                && (operation.output_transform().is_some()
+                    || matches!(operation.output_type(), Some(TypeSpec::Resource(_)))) =>
         {
             format!(
                 "has `@nexus.no-wait`, but its operation `{}` doesn't return its result as is",

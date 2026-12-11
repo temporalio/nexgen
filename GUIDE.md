@@ -25,6 +25,7 @@ of `@nexus` directives.
   - [Closing a Resource](#closing-a-resource)
   - [Variadic Items](#variadic-items)
   - [Methods With No Wait](#methods-with-no-wait)
+  - [Method Implementations](#method-implementations)
   - [Edge Cases and Error Conditions](#edge-cases-and-error-conditions)
 - [Proto-Backed Models](#proto-backed-models)
   - [Transfer-Type Conversion](#transfer-type-conversion)
@@ -973,6 +974,50 @@ nexgen refuses the directive on a method that has a result, on a method that
 binds no operation, and on a method whose operation has `@nexus.poll`, an output
 transform, or a resource result. A method can't have both `@nexus.no-wait` and
 `@nexus.close`, since the end of a block waits for the close.
+
+### Method Implementations
+
+`@nexus.impl python="<function>" python-type="<type>"` replaces the body of a
+resource method. The method builds its request, calls
+`<function>(nexus_client, request)`, and returns what the function returns. The
+method is a plain `def`, typed with `python-type`. The function is in the
+`--support-package`, and it decides how the call happens. An async function
+returns an awaitable, so its `python-type` names one, and the caller awaits the
+method.
+
+nexgen can't read the return type from the support code, so the directive names
+it. With `@nexus.no-wait` the method returns the handle of its operation, as in
+[Methods With No Wait](#methods-with-no-wait), and the directive takes no
+`python-type`.
+
+```wit
+resource %stream {
+  constructor(ref: stream-ref);
+
+  /// @nexus.operation "append-records"
+  /// @nexus.varargs "records"
+  /// @nexus.no-wait
+  /// @nexus.impl python="append_records"
+  append: func(records: list<append-record>);
+}
+```
+
+```python
+def append_records(nexus_client, request): ...  # returns the handle
+```
+
+Both Python targets pass the Nexus client of the target. Client code has no
+ambient client to make one from, so the function needs it. In Workflow code the
+client comes from `temporalio.workflow.create_nexus_client`, so the function has
+one signature for both targets. The method has no `rpc_metadata` or
+`rpc_timeout`, since the function makes the call.
+
+Only Python generates it, and only for System Nexus. A WIT shared with other
+languages gives the function with `python=`, and the other languages keep the
+generated call.
+
+nexgen refuses the directive on a method that binds no operation, and on a
+method whose operation has `@nexus.poll`.
 
 ### Edge Cases and Error Conditions
 
@@ -1965,6 +2010,7 @@ below, such as protobuf bindings, function signatures, and conflicting options.
 | `@nexus.close`                          | resource method                                                                               |
 | `@nexus.varargs`                        | resource method                                                                               |
 | `@nexus.no-wait`                        | resource method                                                                               |
+| `@nexus.impl`                           | resource method                                                                               |
 
 <!-- annotation-placements:end -->
 
@@ -2042,6 +2088,7 @@ The catalog currently declares these restrictions:
 | `@nexus.context-propagation`            | go, java             | required                |
 | `@nexus.merge-from-function`            | java                 | not required by catalog |
 | `@nexus.no-wait`                        | none                 | required                |
+| `@nexus.impl`                           | python               | required                |
 
 <!-- annotation-availability:end -->
 
@@ -2887,6 +2934,17 @@ The method takes the items of that list parameter as positional arguments. See
 
 The method is a plain `def` that starts its operation with no wait and returns
 its handle. See [Methods With No Wait](#methods-with-no-wait).
+
+---
+
+### @nexus.impl
+
+**Placement:** Resource method **Syntax:**
+`@nexus.impl python="<function>" python-type="<type>"`
+
+The method calls the support function with its Nexus client and its request, and
+returns what the function returns. A method with `@nexus.no-wait` takes no
+`python-type`. See [Method Implementations](#method-implementations).
 
 ---
 

@@ -200,6 +200,11 @@ pub(crate) struct PlannedResourceMethod {
     pub(crate) binding: PlannedResourceMethodBindingSpec,
     /// From `@nexus.no-wait`: the method starts its operation with no wait and returns its handle.
     pub(crate) no_wait: bool,
+    /// The support function of `@nexus.impl` for the selected language, which the method calls
+    /// with its request in place of its operation call.
+    pub(crate) implementation: Option<String>,
+    /// The return type of the `@nexus.impl` function. A method with `@nexus.no-wait` has none.
+    pub(crate) implementation_type: Option<String>,
 }
 
 impl PlannedResource {
@@ -468,6 +473,8 @@ mod tests {
             sourced_params: BTreeMap::new(),
             binding: PlannedResourceMethodBindingSpec::Stub,
             no_wait: false,
+            implementation: None,
+            implementation_type: None,
         }
     }
 

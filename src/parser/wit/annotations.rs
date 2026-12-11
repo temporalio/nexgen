@@ -483,6 +483,18 @@ const CATALOG: &[Annotation] = {
             system_nexus: true,
             conflicts: &[Conflict::new("close", &[Method], Any)],
         },
+        Annotation {
+            name: "impl",
+            sites: &[Method],
+            keys: &["value"],
+            language_keys: &["", "type"],
+            repeatable: false,
+            // An SDK needs the support function before its language can take the directive, so a
+            // shared WIT gives it with `python=` and the other languages keep the generated call.
+            languages: Some(&[Language::Python]),
+            system_nexus: true,
+            conflicts: &[],
+        },
     ]
 };
 

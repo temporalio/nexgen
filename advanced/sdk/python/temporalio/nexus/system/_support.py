@@ -1,6 +1,7 @@
 import collections.abc
 import dataclasses
 import typing
+import uuid
 from datetime import datetime, timedelta
 
 import google.protobuf.duration_pb2
@@ -20,7 +21,10 @@ from temporalio.converter._payload_converter import _get_transfer_type_converter
 if typing.TYPE_CHECKING:
     import temporalio.activity
     import temporalio.client
+    import temporalio.workflow
     from temporalio.nexus.system.stream_service.models import (
+        AppendRecordsRequest,
+        AppendRecordsResponse,
         Producer,
         ReadRecordsRequest,
         ReadRecordsResponse,
@@ -212,6 +216,49 @@ def resume_read_request(
     request: "ReadRecordsRequest[_BodyT]", item: "StreamRecord[_BodyT]"
 ) -> "ReadRecordsRequest[_BodyT]":
     return dataclasses.replace(request, after_offset=item.offset)
+
+
+@typing.overload
+def append_records(
+    nexus_client: "temporalio.workflow.NexusClient[typing.Any]",
+    request: "AppendRecordsRequest[typing.Any]",
+) -> "temporalio.workflow.NexusOperationHandle[AppendRecordsResponse]": ...
+
+
+@typing.overload
+def append_records(
+    nexus_client: "temporalio.client.NexusClient[typing.Any]",
+    request: "AppendRecordsRequest[typing.Any]",
+) -> "temporalio.client.NexusOperationHandle[AppendRecordsResponse]": ...
+
+
+def append_records(
+    nexus_client: "temporalio.workflow.NexusClient[typing.Any] | temporalio.client.NexusClient[typing.Any]",
+    request: "AppendRecordsRequest[typing.Any]",
+) -> "temporalio.workflow.NexusOperationHandle[AppendRecordsResponse] | temporalio.client.NexusOperationHandle[AppendRecordsResponse]":
+    """Start an append, and return its handle with no wait for the start.
+
+    Both targets pass their Nexus client, since client code has no client to make one from.
+
+    Pending: this placeholder starts the operation as `@nexus.no-wait` does. The append should go
+    to Core, which records it so that the next flush waits for it. It also needs
+    `start_operation_nowait`, which the Python SDK doesn't have yet.
+    """
+    import temporalio.workflow
+    from temporalio.nexus.system.stream_service.models import AppendRecordsResponse
+    from temporalio.nexus.system.stream_service.services import StreamService
+
+    if isinstance(nexus_client, temporalio.workflow.NexusClient):
+        return nexus_client.start_operation_nowait(
+            operation="AppendRecords",
+            input=request,
+            output_type=AppendRecordsResponse,
+        )
+    return nexus_client.start_operation_nowait(
+        operation=StreamService.append_records,
+        arg=request,
+        id=f"{uuid.uuid4()}",
+    )
 
 
 def retry_policy_from_proto(

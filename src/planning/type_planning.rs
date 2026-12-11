@@ -868,6 +868,8 @@ impl<'a> TypePlanningContext<'a> {
                     sourced_params: method.sourced_params.clone(),
                     binding,
                     no_wait: method.no_wait,
+                    implementation: method.implementation.value().map(str::to_string),
+                    implementation_type: method.implementation_type.value().map(str::to_string),
                 })
             })
             .collect::<Result<Vec<_>>>()?;
