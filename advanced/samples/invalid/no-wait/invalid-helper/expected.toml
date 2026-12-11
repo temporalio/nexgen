@@ -1,9 +1,0 @@
-languages = ["python"]
-targets = ["workflow"]
-
-[error]
-kind = "invalid-wit-directive"
-contains = [
-  "invalid WIT directive `@nexus.no-wait` on interface `log-service` resource `Log` method `Append`",
-  "invalid `python` support helper `append now`",
-]

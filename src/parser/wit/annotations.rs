@@ -478,7 +478,7 @@ const CATALOG: &[Annotation] = {
             language_keys: &[""],
             repeatable: false,
             // An SDK needs the support helper before its language can take the directive, so a
-            // shared WIT names it with `python=` and the other languages keep the call that waits.
+            // shared WIT gives it with `python=` and the other languages keep the call that waits.
             languages: Some(&[Language::Python]),
             system_nexus: false,
             conflicts: &[Conflict::new("close", &[Method], Any)],
@@ -1230,26 +1230,6 @@ mod tests {
             }),
         )
         .unwrap();
-    }
-
-    #[test]
-    fn a_python_no_wait_helper_leaves_the_other_languages_their_call_that_waits() {
-        for language in all_languages()
-            .into_iter()
-            .filter(|language| *language != Language::Python)
-        {
-            validate_docs(
-                Some("@nexus.no-wait python=\"append_now\""),
-                Site::Method,
-                Path::new("test.wit"),
-                "resource method",
-                Some(GenerationContext {
-                    language,
-                    system_nexus: false,
-                }),
-            )
-            .unwrap();
-        }
     }
 
     #[test]

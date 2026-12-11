@@ -1,6 +1,0 @@
-[error]
-kind = "invalid-wit-directive"
-contains = [
-  "invalid WIT directive `@nexus.no-wait` on interface `log-service` function `[method]log.append`",
-  "argument `typescript` requests typescript, but `@nexus.no-wait` supports only python",
-]

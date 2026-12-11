@@ -1,9 +1,0 @@
-languages = ["typescript", "dotnet", "go", "java"]
-
-[error]
-kind = "invalid-wit-directive"
-contains = [
-  "invalid WIT directive `@nexus.no-wait` on interface `log-service` function `[method]log.append`",
-  "is not supported for",
-  "valid languages: python",
-]

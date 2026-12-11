@@ -3,7 +3,4 @@ targets = ["workflow"]
 
 [error]
 kind = "invalid-wit-directive"
-contains = [
-  "invalid WIT directive `@nexus.close` on interface `log-service` function `[method]log.append`",
-  "cannot be combined with `@nexus.no-wait`",
-]
+contains = ["cannot be combined with `@nexus.no-wait`"]

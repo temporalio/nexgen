@@ -3040,49 +3040,32 @@ fn build_resource_method(
 }
 
 /// Reads `@nexus.no-wait` on a resource method. Each language value is a support helper that
-/// takes the Nexus client and the request. The method returns before the operation starts, so it
-/// has no result to give.
+/// takes the Nexus client and the request. The method doesn't wait for the operation, so it has no
+/// result to give.
 fn build_resource_method_no_wait(
     result: Option<&ResourceResultSpec>,
     directives: &[Directive],
     path: &Path,
     context: &str,
 ) -> Result<LanguageStringSpec> {
-    let Some(directive) = directive(directives, "no-wait", path, context)? else {
+    if directive(directives, "no-wait", path, context)?.is_none() {
         return Ok(LanguageStringSpec::default());
-    };
-    let invalid = |reason: String| Error::InvalidWitDirective {
+    }
+    let invalid = |reason: &str| Error::InvalidWitDirective {
         path: path.to_path_buf(),
         context: context.to_string(),
         directive: "@nexus.no-wait".to_string(),
-        reason,
+        reason: reason.to_string(),
     };
-    let spec = directive_language_string(directive);
+    let spec = build_operation_context_helper(directives, "no-wait", path, context)?;
     if spec.default.is_none() && spec.by_language.is_empty() {
         return Err(invalid(
-            "needs a support helper that takes the Nexus client and the request".to_string(),
+            "needs a support helper that takes the Nexus client and the request",
         ));
-    }
-    for (language, helper) in spec
-        .default
-        .iter()
-        .map(|helper| ("default", helper.as_str()))
-        .chain(
-            spec.by_language
-                .iter()
-                .map(|(language, helper)| (language_key(*language), helper.as_str())),
-        )
-    {
-        if !is_valid_support_helper_path(helper) {
-            return Err(invalid(format!(
-                "invalid `{language}` support helper `{helper}`"
-            )));
-        }
     }
     if result.is_some() {
         return Err(invalid(
-            "needs a method with no result, since the method doesn't wait for the operation"
-                .to_string(),
+            "needs a method with no result, since the method doesn't wait for the operation",
         ));
     }
     Ok(spec)

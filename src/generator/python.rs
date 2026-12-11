@@ -1804,35 +1804,33 @@ impl<'a> ApiPlanner<'a> {
                 module_imports.extend(field.imports.module_imports.iter().cloned());
             }
         }
-        // A method that doesn't wait never calls the private helper of its operation, so an
-        // operation with no public function and no other caller here needs no function.
-        let operation_functions = bound_operations
-            .iter()
-            .filter(|bound_operation| {
-                let operation = bound_operation.operation;
-                !operation.api_omitted_for(GenerationTarget::Workflow)
-                    || resource.methods_for(target).any(|method| {
-                        method.no_wait.is_none()
-                            && matches!(
-                                &method.binding,
-                                PlannedResourceMethodBindingSpec::Operation { operation_name, .. }
-                                    if operation_name == operation.name
-                            )
-                    })
-            })
-            .collect::<Vec<_>>();
-        if workflow && !operation_functions.is_empty() && service.endpoint.is_some() {
-            body.push_str("\n\n");
-            for (index, bound_operation) in operation_functions.iter().enumerate() {
+        if workflow && service.endpoint.is_some() {
+            // A method that doesn't wait never calls the private helper of its operation, so an
+            // operation with no public function and no other caller here needs no function.
+            let operation_functions = bound_operations
+                .iter()
+                .filter(|bound_operation| {
+                    let operation = bound_operation.operation;
+                    !operation.api_omitted_for(GenerationTarget::Workflow)
+                        || resource.methods_for(target).any(|method| {
+                            method.no_wait.is_none()
+                                && matches!(
+                                    &method.binding,
+                                    PlannedResourceMethodBindingSpec::Operation {
+                                        operation_name, ..
+                                    } if operation_name == operation.name
+                                )
+                        })
+                })
+                .collect::<Vec<_>>();
+            for bound_operation in operation_functions {
+                body.push_str("\n\n");
                 render_operation_functions(
                     &mut body,
                     GenerationTarget::Workflow,
                     service,
                     bound_operation.operation,
                 );
-                if index + 1 != operation_functions.len() {
-                    body.push_str("\n\n");
-                }
             }
         }
         if workflow && service.endpoint.is_none() {

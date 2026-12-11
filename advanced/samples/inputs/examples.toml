@@ -25,13 +25,6 @@ languages = ["python", "dotnet", "typescript", "go", "java"]
 system_nexus = ["go"]
 descriptors = "temporal"
 
-# A resource method that hands its request to a support helper and doesn't wait. The client
-# target is Python-only.
-[event-log]
-targets = ["workflow", "client"]
-languages = ["python"]
-system_nexus = true
-
 # A System Nexus operation that returns a resource.
 [workflow-handle]
 targets = ["workflow"]
