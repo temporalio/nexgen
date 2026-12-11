@@ -25,11 +25,21 @@ if typing.TYPE_CHECKING:
     from temporalio.nexus.system.stream_service.models import (
         AppendRecordsRequest,
         AppendRecordsResponse,
+        FlushStreamRequest,
+        FlushStreamResponse,
         Producer,
         ReadRecordsRequest,
         ReadRecordsResponse,
         StreamRecord,
         Timestamp,
+    )
+
+    _NexusClient = (
+        temporalio.workflow.NexusClient[typing.Any] | temporalio.client.NexusClient[typing.Any]
+    )
+    _AppendHandle = (
+        temporalio.workflow.NexusOperationHandle[AppendRecordsResponse]
+        | temporalio.client.NexusOperationHandle[AppendRecordsResponse]
     )
 
 _BodyT = typing.TypeVar("_BodyT")
@@ -229,24 +239,25 @@ def append_records(
 def append_records(
     nexus_client: "temporalio.client.NexusClient[typing.Any]",
     request: "AppendRecordsRequest[typing.Any]",
+    *,
+    rpc_metadata: collections.abc.Mapping[str, str | bytes] | None = None,
+    rpc_timeout: timedelta | None = None,
 ) -> "temporalio.client.NexusOperationHandle[AppendRecordsResponse]": ...
 
 
 def append_records(
-    nexus_client: "temporalio.workflow.NexusClient[typing.Any] | temporalio.client.NexusClient[typing.Any]",
+    nexus_client: "_NexusClient",
     request: "AppendRecordsRequest[typing.Any]",
-) -> "temporalio.workflow.NexusOperationHandle[AppendRecordsResponse] | temporalio.client.NexusOperationHandle[AppendRecordsResponse]":
-    """Start an append, and return its handle with no wait for the start.
+    *,
+    rpc_metadata: collections.abc.Mapping[str, str | bytes] | None = None,
+    rpc_timeout: timedelta | None = None,
+) -> "_AppendHandle":
+    """Start an append and return its handle without waiting for the start.
 
-    Both targets pass their Nexus client, since client code has no client to make one from.
-
-    Pending: this placeholder starts the operation as `@nexus.no-wait` does. The append should go
-    to Core, which records it so that the next flush waits for it. It also needs
-    `start_operation_nowait`, which the Python SDK doesn't have yet.
+    Pending: Core doesn't record the append yet, so a Workflow flush doesn't wait for it.
     """
     import temporalio.workflow
     from temporalio.nexus.system.stream_service.models import AppendRecordsResponse
-    from temporalio.nexus.system.stream_service.services import StreamService
 
     if isinstance(nexus_client, temporalio.workflow.NexusClient):
         return nexus_client.start_operation_nowait(
@@ -255,10 +266,62 @@ def append_records(
             output_type=AppendRecordsResponse,
         )
     return nexus_client.start_operation_nowait(
-        operation=StreamService.append_records,
+        operation="AppendRecords",
         arg=request,
         id=f"{uuid.uuid4()}",
+        result_type=AppendRecordsResponse,
+        rpc_metadata=rpc_metadata or {},
+        rpc_timeout=rpc_timeout,
     )
+
+
+@typing.overload
+async def flush_stream(
+    nexus_client: "temporalio.workflow.NexusClient[typing.Any]",
+    request: "FlushStreamRequest",
+) -> "FlushStreamResponse": ...
+
+
+@typing.overload
+async def flush_stream(
+    nexus_client: "temporalio.client.NexusClient[typing.Any]",
+    request: "FlushStreamRequest",
+    *,
+    rpc_metadata: collections.abc.Mapping[str, str | bytes] | None = None,
+    rpc_timeout: timedelta | None = None,
+) -> "FlushStreamResponse": ...
+
+
+async def flush_stream(
+    nexus_client: "_NexusClient",
+    request: "FlushStreamRequest",
+    *,
+    rpc_metadata: collections.abc.Mapping[str, str | bytes] | None = None,
+    rpc_timeout: timedelta | None = None,
+) -> "FlushStreamResponse":
+    """Wait for the earlier appends of the caller, and return the offset of the last Record.
+
+    Pending: Core doesn't answer the flush yet, so a Workflow flush runs the operation.
+    """
+    import temporalio.workflow
+    from temporalio.nexus.system.stream_service.models import FlushStreamResponse
+
+    if isinstance(nexus_client, temporalio.workflow.NexusClient):
+        return await nexus_client.execute_operation(
+            operation="FlushStream",
+            input=request,
+            output_type=FlushStreamResponse,
+        )
+    # The no-wait starts of one client run in call order, so this one starts after the appends.
+    handle = nexus_client.start_operation_nowait(
+        operation="FlushStream",
+        arg=request,
+        id=f"{uuid.uuid4()}",
+        result_type=FlushStreamResponse,
+        rpc_metadata=rpc_metadata or {},
+        rpc_timeout=rpc_timeout,
+    )
+    return await handle.result()
 
 
 def retry_policy_from_proto(
