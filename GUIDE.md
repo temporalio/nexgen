@@ -969,23 +969,16 @@ transform, or a resource result.
 
 ### Method Implementations
 
-`@nexus.impl python="<function>" python-type="<type>"` replaces the body of a
-resource method. The method builds its request, calls
-`<function>(nexus_client, request)`, and returns what the function returns. The
-method is a plain `def`, typed with `python-type`. The function is in the
-`--support-package`, and it decides how the call happens. An async function
-returns an awaitable, so its `python-type` names one, and the caller awaits the
-method.
-
-nexgen can't read the return type from the support code, so the directive names
-it. With `@nexus.no-wait` the method returns the handle of its operation, as in
-[Methods With No Wait](#methods-with-no-wait), and the directive takes no
-`python-type`.
+`@nexus.impl python="<function>" python-type="<type>"` makes a resource method a
+plain `def` that builds its request and returns
+`<function>(nexus_client, request)`. The function is in the `--support-package`.
+nexgen can't read its return type from the support code, so `python-type` names
+it, as an awaitable for an async function. The directive needs System Nexus, and
+only Python generates it. A shared WIT gives the function with `python=`, and
+the other languages keep the generated call.
 
 ```wit
 resource %stream {
-  constructor(ref: stream-ref);
-
   /// @nexus.operation "append-records"
   /// @nexus.varargs "records"
   /// @nexus.no-wait
@@ -998,18 +991,14 @@ resource %stream {
 def append_records(nexus_client, request): ...  # returns the handle
 ```
 
-Both Python targets pass the Nexus client of the target. Client code has no
-ambient client to make one from, so the function needs it. In Workflow code the
-client comes from `temporalio.workflow.create_nexus_client`, so the function has
-one signature for both targets. The method has no `rpc_metadata` or
-`rpc_timeout`, since the function makes the call.
+With `@nexus.no-wait`, as here, the method returns the handle of its operation,
+and the directive takes no `python-type`. Both targets pass their Nexus client,
+since client code has no client to make one from. Workflow code makes one with
+`temporalio.workflow.create_nexus_client`. The method has no `rpc_metadata` or
+`rpc_timeout`.
 
-Only Python generates it, and only for System Nexus. A WIT shared with other
-languages gives the function with `python=`, and the other languages keep the
-generated call.
-
-nexgen refuses the directive on a method that binds no operation, and on a
-method whose operation has `@nexus.poll`.
+nexgen refuses the directive on a method that binds no operation, and when its
+operation has `@nexus.poll`.
 
 ### Edge Cases and Error Conditions
 
