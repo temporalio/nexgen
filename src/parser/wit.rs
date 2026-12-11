@@ -3044,9 +3044,8 @@ fn build_resource_method(
     Ok((method, close))
 }
 
-/// Reads `@nexus.impl` on a resource method, as the support function and its return type. nexgen
-/// can't read the type from the support code, so the directive names it. A method with
-/// `@nexus.no-wait` returns the handle of its operation, so it names no type.
+/// nexgen can't read the return type from the support code, so the directive gives it. A no-wait
+/// method returns the operation handle, so it gives no type.
 fn build_resource_method_impl(
     no_wait: bool,
     directives: &[Directive],
@@ -3073,8 +3072,8 @@ fn build_resource_method_impl(
     let key = language_key(language);
     if no_wait && !return_type.is_empty() {
         return Err(invalid(
-            "takes no return type with `@nexus.no-wait`, since the method returns the handle of its \
-             operation"
+            "takes no return type with `@nexus.no-wait`, since the method returns the operation \
+             handle"
                 .to_string(),
         ));
     }

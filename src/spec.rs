@@ -773,8 +773,8 @@ pub struct ResourceMethodSpec<F: TypeFamily = AuthoredFamily> {
     pub api_omitted: BTreeSet<GenerationTarget>,
     /// Set by `@nexus.no-wait`. The method returns the handle of its operation without waiting.
     pub no_wait: bool,
-    /// From `@nexus.impl`: the support function that the method calls with its request, in place
-    /// of its operation call. A language with no function keeps the generated call.
+    /// Set by `@nexus.impl`. The method returns the call of this support function. A language with
+    /// no function keeps the generated call.
     pub implementation: F::Text,
     /// The return type of the `@nexus.impl` function. A method with `@nexus.no-wait` has none.
     pub implementation_type: F::Text,

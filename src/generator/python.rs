@@ -2207,9 +2207,8 @@ impl<'a> ApiPlanner<'a> {
                 );
                 if let Some(function) = &method.implementation {
                     render_resource_method_request(output, &request_expr);
-                    // Client code has no ambient Nexus client to make one from, so the function
-                    // takes the client of the target. Workflow code passes one too, so the
-                    // function has one signature for both targets.
+                    // Client code has no other way to get a Nexus client. Workflow code passes one
+                    // too, so the function has one signature.
                     let nexus_client = if client {
                         format!(
                             "self.{}",

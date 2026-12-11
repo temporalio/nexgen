@@ -557,8 +557,8 @@ fn check_method_directive_operation(
     } else {
         return Ok(());
     };
-    // A call that returns a closable resource is wrapped for `async with`, which needs a
-    // coroutine function, and the method of a support function is a plain `def`.
+    // A closable result goes into `async with`, which needs a coroutine function. The method of a
+    // support function is a plain `def`.
     if let Some(result) = &method.result
         && let TypeSpec::Resource(result_resource) = &result.result_type
         && service

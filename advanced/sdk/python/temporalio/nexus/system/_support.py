@@ -254,7 +254,7 @@ def append_records(
 ) -> "_AppendHandle":
     """Start an append and return its handle without waiting for the start.
 
-    Pending: Core doesn't record the append yet, so a Workflow flush doesn't wait for it.
+    This is a placeholder. Core must record the append, so that a Workflow flush waits for it.
     """
     import temporalio.workflow
     from temporalio.nexus.system.stream_service.models import AppendRecordsResponse
@@ -301,7 +301,7 @@ async def flush_stream(
 ) -> "FlushStreamResponse":
     """Wait for the earlier appends of the caller, and return the offset of the last Record.
 
-    Pending: Core doesn't answer the flush yet, so a Workflow flush runs the operation.
+    This is a placeholder. Core must answer a Workflow flush, so that no operation runs.
     """
     import temporalio.workflow
     from temporalio.nexus.system.stream_service.models import FlushStreamResponse

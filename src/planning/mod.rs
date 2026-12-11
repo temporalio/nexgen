@@ -200,8 +200,7 @@ pub(crate) struct PlannedResourceMethod {
     pub(crate) binding: PlannedResourceMethodBindingSpec,
     /// Set by `@nexus.no-wait`. The method returns the handle of its operation without waiting.
     pub(crate) no_wait: bool,
-    /// The support function of `@nexus.impl` for the selected language, which the method calls
-    /// with its request in place of its operation call.
+    /// Set by `@nexus.impl`. The method returns the call of this support function.
     pub(crate) implementation: Option<String>,
     /// The return type of the `@nexus.impl` function. A method with `@nexus.no-wait` has none.
     pub(crate) implementation_type: Option<String>,
