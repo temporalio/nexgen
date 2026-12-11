@@ -533,9 +533,8 @@ fn resolve_resource_method(
     })
 }
 
-/// A method with `@nexus.no-wait` returns the handle of its operation. A stub has no operation, a
-/// poll replaces the method with iterators that wait for each page, and a transform or a resource
-/// result makes the method return something other than what the handle gives.
+/// The handle gives the raw result of the operation. A stub has no operation, and a poll, a
+/// transform or a resource result changes what the method returns.
 fn check_no_wait_operation(
     service: &ServiceSpec<SelectedFamily>,
     resource: &ResourceSpec<SelectedFamily>,
