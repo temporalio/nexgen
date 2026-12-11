@@ -962,9 +962,10 @@ with the arguments of `start_operation`. The Python SDK doesn't have
 `temporalio.workflow` in Workflow code. In client code it comes from
 `temporalio.client`, and the method keeps `rpc_metadata` and `rpc_timeout`.
 
-nexgen refuses the directive on a method that has a result, binds no operation,
-or has `@nexus.close`, and when its operation has `@nexus.poll`, an output
-transform, or a resource result.
+nexgen refuses the directive on a method that binds no operation or has
+`@nexus.close`, and when its operation has `@nexus.poll`, an output transform,
+or a resource result. A method result must be the same as the operation output.
+Python ignores it, because the handle type comes from the operation output.
 
 ### Edge Cases and Error Conditions
 

@@ -3022,7 +3022,7 @@ fn build_resource_method(
     let close = build_resource_method_close(&params, &directives, path, &context)?;
     let varargs = build_resource_method_varargs(&params, &directives, path, &context)?;
     let api_omitted = build_resource_method_api_omit(&directives, path, &context)?;
-    let no_wait = build_resource_method_no_wait(result.as_ref(), &directives, path, &context)?;
+    let no_wait = directive(&directives, "no-wait", path, &context)?.is_some();
 
     let method = ResourceMethodSpec {
         name: method_name,
@@ -3037,30 +3037,6 @@ fn build_resource_method(
         no_wait,
     };
     Ok((method, close))
-}
-
-/// Reads `@nexus.no-wait` on a resource method. The method returns the handle of its operation in
-/// place of the result, so the WIT function has no result of its own.
-fn build_resource_method_no_wait(
-    result: Option<&ResourceResultSpec>,
-    directives: &[Directive],
-    path: &Path,
-    context: &str,
-) -> Result<bool> {
-    if directive(directives, "no-wait", path, context)?.is_none() {
-        return Ok(false);
-    }
-    if result.is_some() {
-        return Err(Error::InvalidWitDirective {
-            path: path.to_path_buf(),
-            context: context.to_string(),
-            directive: "@nexus.no-wait".to_string(),
-            reason: "needs a method with no result, since the method returns the handle of its \
-                     operation"
-                .to_string(),
-        });
-    }
-    Ok(true)
 }
 
 /// A method that no target keeps has no use, so the directive must leave one target its method.
