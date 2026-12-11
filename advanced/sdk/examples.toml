@@ -4,14 +4,11 @@ targets = ["workflow"]
 system_nexus = true
 descriptors = "temporal"
 
+# TypeScript and .NET can't run a Stream operation, so only Python generates the Stream service.
 [stream-service]
-languages = ["dotnet", "python", "typescript"]
+languages = ["python"]
 system_nexus = true
 descriptors = ["temporal_api.bin", "streams.bin"]
-
-[stream-service.workflow]
-languages = ["dotnet", "typescript"]
-targets = ["workflow"]
 
 [stream-service.both]
 languages = ["python"]

@@ -458,7 +458,8 @@ const CATALOG: &[Annotation] = {
             // stream-service WIT, instead of ignoring it.
             languages: None,
             system_nexus: false,
-            conflicts: &[],
+            // The end of a scope awaits the close method.
+            conflicts: &[Conflict::new("no-wait", &[Method], Any)],
         },
         Annotation {
             name: "varargs",
@@ -469,6 +470,18 @@ const CATALOG: &[Annotation] = {
             languages: None,
             system_nexus: false,
             conflicts: &[],
+        },
+        Annotation {
+            name: "no-wait",
+            sites: &[Method],
+            keys: &[],
+            language_keys: &[],
+            repeatable: false,
+            // Only Python generates it. As with `close`, a language list would make the other
+            // generators reject the shared stream-service WIT.
+            languages: None,
+            system_nexus: true,
+            conflicts: &[Conflict::new("close", &[Method], Any)],
         },
     ]
 };

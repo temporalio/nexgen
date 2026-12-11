@@ -1,0 +1,1 @@
+Add `@nexus.no-wait` on System Nexus resource methods. The generated Python method is a plain `def` that calls `start_operation_nowait` on its Nexus client and returns the handle of the operation. Other generators ignore it.

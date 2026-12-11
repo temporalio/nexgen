@@ -24,6 +24,7 @@ of `@nexus` directives.
   - [Resource Return Binding](#resource-return-binding)
   - [Closing a Resource](#closing-a-resource)
   - [Variadic Items](#variadic-items)
+  - [Methods With No Wait](#methods-with-no-wait)
   - [Edge Cases and Error Conditions](#edge-cases-and-error-conditions)
 - [Proto-Backed Models](#proto-backed-models)
   - [Transfer-Type Conversion](#transfer-type-conversion)
@@ -934,6 +935,36 @@ resource %stream {
 ```python
 async def publish(self, *records: BodyT) -> int: ...
 ```
+
+### Methods With No Wait
+
+`@nexus.no-wait` makes a resource method a plain `def` that starts its operation
+and returns its handle without waiting. The handle is typed with the result of
+the operation. The directive needs System Nexus, and only Python generates it.
+Other generators ignore it.
+
+```wit
+resource %stream {
+  /// @nexus.operation "append-records"
+  /// @nexus.varargs "records"
+  /// @nexus.no-wait
+  append: func(records: list<append-record>);
+}
+```
+
+```python
+def append(self, *records: BodyT) -> NexusOperationHandle[AppendRecordsResponse]: ...
+```
+
+The method calls `start_operation_nowait` on the Nexus client of its target,
+with the arguments of `start_operation`. `NexusOperationHandle` comes from
+`temporalio.workflow` in Workflow code. In client code it comes from
+`temporalio.client`, and the method keeps `rpc_metadata` and `rpc_timeout`.
+
+nexgen refuses the directive on a method that binds no operation or has
+`@nexus.close`, and when its operation has `@nexus.poll`, an output transform,
+or a resource result. A method result must be the same as the operation output.
+Python ignores it, because the handle type comes from the operation output.
 
 ### Edge Cases and Error Conditions
 
@@ -1925,6 +1956,7 @@ below, such as protobuf bindings, function signatures, and conflicting options.
 | `@nexus.add-rpc-compatible-with`        | type alias                                                                                    |
 | `@nexus.close`                          | resource method                                                                               |
 | `@nexus.varargs`                        | resource method                                                                               |
+| `@nexus.no-wait`                        | resource method                                                                               |
 
 <!-- annotation-placements:end -->
 
@@ -2001,6 +2033,7 @@ The catalog currently declares these restrictions:
 | `@nexus.poll`                           | python               | required                |
 | `@nexus.context-propagation`            | go, java             | required                |
 | `@nexus.merge-from-function`            | java                 | not required by catalog |
+| `@nexus.no-wait`                        | none                 | required                |
 
 <!-- annotation-availability:end -->
 
@@ -2837,6 +2870,15 @@ Marks the method that ends the resource. Its parameters must be optional. See
 
 The method takes the items of that list parameter as positional arguments. See
 [Variadic Items](#variadic-items).
+
+---
+
+### @nexus.no-wait
+
+**Placement:** Resource method **Syntax:** `@nexus.no-wait`
+
+The method is a plain `def` that starts its operation with no wait and returns
+its handle. See [Methods With No Wait](#methods-with-no-wait).
 
 ---
 

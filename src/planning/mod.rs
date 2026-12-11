@@ -198,6 +198,8 @@ pub(crate) struct PlannedResourceMethod {
     /// source.
     pub(crate) sourced_params: BTreeMap<GenerationTarget, BTreeSet<String>>,
     pub(crate) binding: PlannedResourceMethodBindingSpec,
+    /// Set by `@nexus.no-wait`. The method returns the handle of its operation without waiting.
+    pub(crate) no_wait: bool,
 }
 
 impl PlannedResource {
@@ -465,6 +467,7 @@ mod tests {
             api_omitted: api_omitted.iter().copied().collect(),
             sourced_params: BTreeMap::new(),
             binding: PlannedResourceMethodBindingSpec::Stub,
+            no_wait: false,
         }
     }
 

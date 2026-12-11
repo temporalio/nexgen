@@ -3022,6 +3022,7 @@ fn build_resource_method(
     let close = build_resource_method_close(&params, &directives, path, &context)?;
     let varargs = build_resource_method_varargs(&params, &directives, path, &context)?;
     let api_omitted = build_resource_method_api_omit(&directives, path, &context)?;
+    let no_wait = directive(&directives, "no-wait", path, &context)?.is_some();
 
     let method = ResourceMethodSpec {
         name: method_name,
@@ -3033,6 +3034,7 @@ fn build_resource_method(
         operation_name: build_resource_method_operation_name(&directives, path, &context)?,
         varargs,
         api_omitted,
+        no_wait,
     };
     Ok((method, close))
 }
