@@ -4028,7 +4028,7 @@ pub(in crate::generator) fn go_declaration_name(name: &str) -> String {
 
 /// Converts a WIT field name (kebab-case) to an exported Go field name
 /// (UpperCamelCase), escaping Go keywords with a trailing underscore.
-pub(in crate::generator) fn go_field_name(name: &str) -> String {
+pub fn go_field_name(name: &str) -> String {
     let camel = name
         .to_snake_case()
         .split('_')

@@ -23,14 +23,16 @@ protoc -I proto --go_out=. \
   proto/approvals/v1/approval.proto proto/messages/v1/approval_messages.proto
 ```
 
-Build the plugin with `cargo build --bin protoc-gen-nexgen`. The plugin accepts
-one service with unary RPCs per invocation. By default, the Nexus service name
-is the full protobuf service name (for example, `approvals.v1.ApprovalService`),
-and each operation uses its RPC method name (for example, `GetApprovalStatus`).
-Import `nexus/v1/options.proto` and set `(nexus.v1.service).name` or
-`(nexus.v1.operation).name` to override the corresponding wire name. For a
-worker registered under a short service name, set the service option to that
-exact name.
+Build the plugin with `cargo build --bin protoc-gen-nexgen`. For each requested
+file declaring services, the plugin writes one
+`bindings/<proto-stem>_nexus.pb.go` containing all its services and unary RPCs.
+Files containing only messages produce no Nexus binding. By default, the Nexus
+service name is the full protobuf service name (for example,
+`approvals.v1.ApprovalService`), and each operation uses its RPC method name
+(for example, `GetApprovalStatus`). Import `nexus/v1/options.proto` and set
+`(nexus.v1.service).name` or `(nexus.v1.operation).name` to override the
+corresponding wire name. For a worker registered under a short service name, set
+the service option to that exact name.
 
 ## Run a Nexus call
 

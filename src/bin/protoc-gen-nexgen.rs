@@ -1,12 +1,14 @@
+use std::collections::HashMap;
 use std::error::Error;
 use std::io::{self, Read, Write};
+use std::path::PathBuf;
 
 use nexgen::descriptors::DescriptorIndex;
 use nexgen::generate_proto_definitions;
 use nexgen::language::Language;
 use nexgen::spec::{ApiSpec, ExternalTypeSpec, OperationSpec, ServiceSpec, Symbol, TypeSpec};
 use prost::Message;
-use prost_reflect::{DescriptorPool, DynamicMessage, MethodDescriptor};
+use prost_reflect::{DescriptorPool, DynamicMessage, MethodDescriptor, ServiceDescriptor};
 use prost_types::FileDescriptorSet;
 use prost_types::compiler::{
     CodeGeneratorResponse,
@@ -56,73 +58,87 @@ fn generate(request: PluginRequest) -> Result<Vec<File>, Box<dyn Error>> {
         // protoc sends imports before the files that depend on them.
         pool.decode_file_descriptor_proto(file)?;
     }
-    let mut services = pool.services().filter(|service| {
-        request
-            .file_to_generate
-            .iter()
-            .any(|name| service.parent_file_descriptor_proto().name() == name)
-    });
-    let service = services
-        .next()
-        .ok_or("expected a service in a .proto file passed to protoc")?;
-    if services.next().is_some() {
-        return Err("the nexgen plugin preview supports one service per invocation".into());
-    }
-    let source_path = std::path::PathBuf::from(service.parent_file_descriptor_proto().name());
-    if source_path
-        .extension()
-        .and_then(|extension| extension.to_str())
-        != Some("proto")
-    {
-        return Err("expected the service input file to have a .proto filename".into());
-    }
-    let operations = service
-        .methods()
-        .map(operation)
-        .collect::<Result<Vec<_>, _>>()?;
-    let spec = ApiSpec {
-        module_path: Default::default(),
-        data: (),
-        version: "0.0.0".to_owned(),
-        services: vec![ServiceSpec {
-            name: service.name().to_owned(),
-            wire_name: nexus_wire_name(service.options(), "nexus.v1.service", service.full_name()),
-            code_name: Default::default(),
-            doc: Default::default(),
-            namespace: Default::default(),
-            facade: Default::default(),
-            operations_class: Default::default(),
-            endpoint: None,
-            experimental: false,
-            deprecated: false,
-            delay_load_temporalio_workflow: false,
-            operations,
-            resources: Vec::new(),
-            data: (),
-        }],
-        model_scope: None,
-        types: Default::default(),
-    };
     let descriptors = DescriptorIndex::from_descriptor_set(FileDescriptorSet {
         file: pool.file_descriptor_protos().cloned().collect(),
     })?;
-    let generated =
-        generate_proto_definitions(Language::Go, spec, &descriptors, source_path, PACKAGE)?;
-    Ok(generated
-        .files
-        .into_iter()
-        .map(|(path, source)| File {
-            name: Some(format!(
+    let mut outputs = Vec::new();
+    let mut output_sources = HashMap::new();
+    let mut service_names = HashMap::new();
+    for input in &request.file_to_generate {
+        let file = pool
+            .get_file_by_name(input)
+            .ok_or_else(|| format!("missing descriptor for {input}"))?;
+        let mut services = Vec::new();
+        for service in file.services() {
+            let identifier = nexgen::generator::go_field_name(service.name());
+            let declaration = format!("{} in {input}", service.full_name());
+            if let Some(previous) = service_names.insert(identifier.clone(), declaration.clone()) {
+                return Err(format!(
+                    "Go identifier {identifier} is shared by {previous} and {declaration}"
+                )
+                .into());
+            }
+            services.push(service_spec(service)?);
+        }
+        if services.is_empty() {
+            continue;
+        }
+        let source_path = PathBuf::from(input);
+        if source_path.extension().and_then(|ext| ext.to_str()) != Some("proto") {
+            return Err(format!("expected a .proto filename, got {input}").into());
+        }
+        let spec = ApiSpec {
+            module_path: Default::default(),
+            data: (),
+            version: "0.0.0".to_owned(),
+            services,
+            model_scope: None,
+            types: Default::default(),
+        };
+        let generated =
+            generate_proto_definitions(Language::Go, spec, &descriptors, source_path, PACKAGE)?;
+        for (path, source) in generated.files {
+            let name = format!(
                 "{PACKAGE}/{}",
                 path.iter()
                     .map(|p| p.to_string_lossy())
                     .collect::<Vec<_>>()
                     .join("/")
-            )),
-            content: Some(source),
-            ..Default::default()
-        })
-        .collect())
+            );
+            if let Some(previous) = output_sources.insert(name.clone(), input) {
+                return Err(format!("output {name} is shared by {previous} and {input}").into());
+            }
+            outputs.push(File {
+                name: Some(name),
+                content: Some(source),
+                ..Default::default()
+            });
+        }
+    }
+    Ok(outputs)
+}
+
+fn service_spec(service: ServiceDescriptor) -> Result<ServiceSpec, Box<dyn Error>> {
+    let operations = service
+        .methods()
+        .map(operation)
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(ServiceSpec {
+        name: service.name().to_owned(),
+        wire_name: nexus_wire_name(service.options(), "nexus.v1.service", service.full_name()),
+        code_name: Default::default(),
+        doc: Default::default(),
+        namespace: Default::default(),
+        facade: Default::default(),
+        operations_class: Default::default(),
+        endpoint: None,
+        experimental: false,
+        deprecated: false,
+        delay_load_temporalio_workflow: false,
+        operations,
+        resources: Vec::new(),
+        data: (),
+    })
 }
 
 fn nexus_wire_name(options: DynamicMessage, extension_name: &str, default_name: &str) -> String {
