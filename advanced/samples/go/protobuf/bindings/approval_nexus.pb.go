@@ -7,12 +7,12 @@ import (
 	messagesv1 "go.temporal.io/sdk/advanced/samples/go/protobuf/messages/v1"
 )
 
-// ApprovalService is the Nexus service binding for "ApprovalService".
+// ApprovalService is the Nexus service binding for "approvals.v1.ApprovalService".
 var ApprovalService = struct {
 	ServiceName string
 	// GetApprovalStatus is the "GetApprovalStatus" Nexus operation.
 	GetApprovalStatus nexus.OperationReference[*messagesv1.GetApprovalStatusRequest, *messagesv1.GetApprovalStatusResponse]
 }{
-	ServiceName:       "ApprovalService",
+	ServiceName:       "approvals.v1.ApprovalService",
 	GetApprovalStatus: nexus.NewOperationReference[*messagesv1.GetApprovalStatusRequest, *messagesv1.GetApprovalStatusResponse]("GetApprovalStatus"),
 }

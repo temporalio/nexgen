@@ -4,7 +4,7 @@ use std::{fs, process::Command};
 
 #[test]
 #[ignore = "requires protoc on PATH"]
-fn explicit_service_name_changes_routing_and_preserves_the_go_identifier() {
+fn service_and_operation_wire_names_respect_defaults_and_overrides() {
     let output = tempfile::tempdir().unwrap();
     let generate = |input: &str| {
         let result = Command::new("protoc")
@@ -34,5 +34,9 @@ fn explicit_service_name_changes_routing_and_preserves_the_go_identifier() {
     let explicit = read("service_name_nexus.pb.go");
     assert!(explicit.contains("var ApprovalService = struct {"));
     assert!(explicit.contains("ServiceName: \"custom.approvals.v1.ApprovalService\","));
-    assert!(read("approval_nexus.pb.go").contains("ServiceName: \"ApprovalService\","));
+    assert!(explicit.contains("GetApprovalStatus: nexus.NewOperationReference"));
+    assert!(explicit.contains(r#"]("get-approval-status"),"#));
+    let default = read("approval_nexus.pb.go");
+    assert!(default.contains(r#"ServiceName: "approvals.v1.ApprovalService","#));
+    assert!(default.contains(r#"]("GetApprovalStatus"),"#));
 }

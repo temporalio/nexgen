@@ -24,9 +24,13 @@ protoc -I proto --go_out=. \
 ```
 
 Build `protoc-gen-nexgen` with the `advanced` Cargo feature. The plugin accepts
-one service with unary RPCs per invocation. The service and RPC names are the
-default Nexus wire names. Set `(nexus.v1.service).name` to override the service
-wire name.
+one service with unary RPCs per invocation. By default, the Nexus service name
+is the full protobuf service name (for example, `approvals.v1.ApprovalService`),
+and each operation uses its RPC method name (for example, `GetApprovalStatus`).
+Import `nexus/v1/options.proto` and set `(nexus.v1.service).name` or
+`(nexus.v1.operation).name` to override the corresponding wire name. For a
+worker registered under a short service name, set the service option to that
+exact name.
 
 ## Run a Nexus call
 

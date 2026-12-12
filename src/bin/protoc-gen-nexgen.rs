@@ -6,12 +6,12 @@ use nexgen::generate_proto_definitions;
 use nexgen::language::Language;
 use nexgen::spec::{ApiSpec, ExternalTypeSpec, OperationSpec, ServiceSpec, Symbol, TypeSpec};
 use prost::Message;
-use prost_reflect::{DescriptorPool, ServiceDescriptor};
+use prost_reflect::{DescriptorPool, DynamicMessage, MethodDescriptor};
+use prost_types::FileDescriptorSet;
 use prost_types::compiler::{
     CodeGeneratorResponse,
     code_generator_response::{Feature, File},
 };
-use prost_types::{FileDescriptorSet, MethodDescriptorProto};
 
 const PACKAGE: &str = "bindings";
 
@@ -77,9 +77,7 @@ fn generate(request: PluginRequest) -> Result<Vec<File>, Box<dyn Error>> {
         return Err("expected the service input file to have a .proto filename".into());
     }
     let operations = service
-        .service_descriptor_proto()
-        .method
-        .iter()
+        .methods()
         .map(operation)
         .collect::<Result<Vec<_>, _>>()?;
     let spec = ApiSpec {
@@ -88,7 +86,7 @@ fn generate(request: PluginRequest) -> Result<Vec<File>, Box<dyn Error>> {
         version: "0.0.0".to_owned(),
         services: vec![ServiceSpec {
             name: service.name().to_owned(),
-            wire_name: nexus_service_name(&service),
+            wire_name: nexus_wire_name(service.options(), "nexus.v1.service", service.full_name()),
             code_name: Default::default(),
             doc: Default::default(),
             namespace: Default::default(),
@@ -126,10 +124,9 @@ fn generate(request: PluginRequest) -> Result<Vec<File>, Box<dyn Error>> {
         .collect())
 }
 
-fn nexus_service_name(service: &ServiceDescriptor) -> String {
-    let options = service.options();
+fn nexus_wire_name(options: DynamicMessage, extension_name: &str, default_name: &str) -> String {
     let name = options.extensions().find_map(|(extension, value)| {
-        if extension.full_name() != "nexus.v1.service" {
+        if extension.full_name() != extension_name {
             return None;
         }
         let name = value.as_message()?.get_field_by_name("name")?;
@@ -137,11 +134,11 @@ fn nexus_service_name(service: &ServiceDescriptor) -> String {
             .filter(|name| !name.is_empty())
             .map(str::to_owned)
     });
-    name.unwrap_or_else(|| service.name().to_owned())
+    name.unwrap_or_else(|| default_name.to_owned())
 }
 
-fn operation(method: &MethodDescriptorProto) -> Result<OperationSpec, Box<dyn Error>> {
-    if method.client_streaming() || method.server_streaming() {
+fn operation(method: MethodDescriptor) -> Result<OperationSpec, Box<dyn Error>> {
+    if method.is_client_streaming() || method.is_server_streaming() {
         return Err(format!(
             "{}: the nexgen plugin supports unary RPCs only",
             method.name()
@@ -151,13 +148,13 @@ fn operation(method: &MethodDescriptorProto) -> Result<OperationSpec, Box<dyn Er
     Ok(OperationSpec {
         name: method.name().to_owned(),
         code_name: Default::default(),
-        wire_name: method.name().to_owned(),
+        wire_name: nexus_wire_name(method.options(), "nexus.v1.operation", method.name()),
         experimental: false,
         deprecated: false,
         doc: Default::default(),
         return_doc: Default::default(),
-        input: Some(proto_type(method.input_type())),
-        output: Some(proto_type(method.output_type())),
+        input: Some(proto_type(method.input().full_name())),
+        output: Some(proto_type(method.output().full_name())),
         output_transform: None,
         serialization_context: Default::default(),
         data: (),
@@ -165,7 +162,5 @@ fn operation(method: &MethodDescriptorProto) -> Result<OperationSpec, Box<dyn Er
 }
 
 fn proto_type(name: &str) -> TypeSpec {
-    TypeSpec::External(ExternalTypeSpec::Proto(Symbol::new(
-        name.trim_start_matches('.'),
-    )))
+    TypeSpec::External(ExternalTypeSpec::Proto(Symbol::new(name)))
 }
