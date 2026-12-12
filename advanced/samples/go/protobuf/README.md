@@ -23,7 +23,7 @@ protoc -I proto --go_out=. \
   proto/approvals/v1/approval.proto proto/messages/v1/approval_messages.proto
 ```
 
-Build `protoc-gen-nexgen` with the `advanced` Cargo feature. The plugin accepts
+Build the plugin with `cargo build --bin protoc-gen-nexgen`. The plugin accepts
 one service with unary RPCs per invocation. By default, the Nexus service name
 is the full protobuf service name (for example, `approvals.v1.ApprovalService`),
 and each operation uses its RPC method name (for example, `GetApprovalStatus`).

@@ -1,5 +1,3 @@
-#![cfg(feature = "advanced")]
-
 use std::{fs, process::Command};
 
 #[test]
