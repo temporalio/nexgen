@@ -1,0 +1,12 @@
+syntax = "proto3";
+
+package approvals.v1;
+
+import "messages/v1/approval_messages.proto";
+
+option go_package = "samples/go/protobuf/approvals/v1;approvalsv1";
+
+service ApprovalService {
+  rpc GetApprovalStatus(messages.v1.GetApprovalStatusRequest)
+      returns (messages.v1.GetApprovalStatusResponse);
+}

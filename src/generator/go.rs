@@ -17,10 +17,11 @@ use crate::planning::{
     PlannedResourceMethodResultKind as PlannedResourceMethodResult, PlannedSpec, PlannedType,
 };
 use crate::spec::{
-    AliasTypeSpec, EnumSpec, ExternalTypeSpec, FlagsSpec,
+    AliasTypeSpec, EnumSpec, ExternalTypeSpec, ExternalVariantSourceSpec, FlagsSpec,
     FunctionArgsSpec as GenericFunctionArgsSpec, FunctionFieldSpec as GenericFunctionFieldSpec,
     FunctionResultSpec as GenericFunctionResultSpec, IntSpec, ModulePath, OperationSpec,
-    RecordFieldSpec, RecordSpec, SelectedTextSpec, TypeReplacementSpec, TypeSpec, VariantSpec,
+    RecordFieldSpec, RecordSpec, SelectedTextSpec, ServiceSpec, TypeReplacementSpec, TypeSpec,
+    VariantSpec,
 };
 use crate::spec::{ApiSpecBranch, ApiSpecLeaf, ApiSpecNode, ApiSpecTree};
 
@@ -58,6 +59,7 @@ pub struct GoOptions {
     /// The fallback package name when no namespace is declared. This is the
     /// output directory's basename, resolved and validated by `generate_to_file`.
     pub(crate) output_dir_name: String,
+    pub(crate) proto_operation_references: bool,
     pub(crate) support_package: Option<String>,
 }
 
@@ -663,7 +665,10 @@ pub(in crate::generator) fn planned_field_kind(
     }
 }
 
-fn planned_value_type(value_type: &PlannedType, spec: &PlannedSpec) -> PlannedValueType {
+pub(in crate::generator) fn planned_value_type(
+    value_type: &PlannedType,
+    spec: &PlannedSpec,
+) -> PlannedValueType {
     match value_type.without_option() {
         TypeSpec::Bool => PlannedValueType::Scalar(PlannedScalarType::Bool),
         TypeSpec::Int(IntSpec::I32) => PlannedValueType::Scalar(PlannedScalarType::Int32),
@@ -1177,6 +1182,101 @@ fn generate_single_leaf(
     })
 }
 
+pub(in crate::generator) fn render_service_definition(
+    output: &mut String,
+    service: &ServiceSpec<PlannedFamily>,
+    resolve_type: impl Fn(Option<&PlannedType>) -> Result<String>,
+) -> Result<()> {
+    let service_var = service
+        .code_name
+        .value()
+        .map(str::to_string)
+        .unwrap_or_else(|| go_field_name(&service.name));
+    render_service_reference_doc(
+        output,
+        "",
+        service.doc.value(),
+        &format!(
+            "{service_var} is the Nexus service binding for {:?}.",
+            service.wire_name
+        ),
+    );
+    if service.deprecated {
+        output.push_str("// Deprecated: This service is deprecated.\n");
+    }
+    output.push_str("var ");
+    output.push_str(&service_var);
+    output.push_str(" = struct {\n");
+    output.push_str("\tServiceName string\n");
+    for operation in &service.operations {
+        let operation_field = go_operation_field(operation);
+        render_service_reference_doc(
+            output,
+            "\t",
+            operation.doc.value(),
+            &format!(
+                "{operation_field} is the {:?} Nexus operation.",
+                operation.wire_name
+            ),
+        );
+        if operation.deprecated {
+            output.push_str("\t// Deprecated: This operation is deprecated.\n");
+        }
+        output.push('\t');
+        output.push_str(&operation_field);
+        output.push(' ');
+        output.push_str("nexus.OperationReference[");
+        output.push_str(&resolve_type(operation.input.as_ref())?);
+        output.push_str(", ");
+        output.push_str(&resolve_type(operation.output.as_ref())?);
+        output.push(']');
+        output.push('\n');
+    }
+    output.push_str("}{\n");
+    output.push_str("\tServiceName: ");
+    output.push_str(&go_string_literal(&service.wire_name));
+    output.push_str(",\n");
+    for operation in &service.operations {
+        output.push('\t');
+        output.push_str(&go_operation_field(operation));
+        output.push_str(": nexus.NewOperationReference[");
+        output.push_str(&resolve_type(operation.input.as_ref())?);
+        output.push_str(", ");
+        output.push_str(&resolve_type(operation.output.as_ref())?);
+        output.push_str("](");
+        output.push_str(&go_string_literal(&operation.wire_name));
+        output.push_str("),\n");
+    }
+    output.push_str("}\n\n");
+    Ok(())
+}
+
+fn render_service_reference_doc(
+    output: &mut String,
+    indent: &str,
+    doc: Option<&str>,
+    fallback: &str,
+) {
+    let text = doc
+        .map(str::trim)
+        .filter(|doc| !doc.is_empty())
+        .unwrap_or(fallback);
+    render_go_doc_comment(output, indent, text);
+}
+
+/// The emitted Go identifier for an operation: the verbatim per-language
+/// `x-<lang>-name` override when present, else the derived field name. Mirrors
+/// the service `code_name` handling; never affects the wire name.
+pub(in crate::generator) fn go_operation_field(
+    operation: &crate::spec::OperationSpec<PlannedFamily>,
+) -> String {
+    operation
+        .code_name
+        .value()
+        .map(str::to_string)
+        .unwrap_or_else(|| go_field_name(&operation.name))
+}
+
 fn generate_branch_tree(
     branch: &ApiSpecBranch<PlannedFamily>,
     options: &GoOptions,
@@ -1293,57 +1393,104 @@ enum GoExternalModels {
     Proto(proto::ModelBackend),
 }
 
-/// True when a planned type is (or wraps) a JSON-Schema model.
-fn is_json_planned_type(kind: &PlannedType) -> bool {
+fn type_uses_external_model(
+    kind: &PlannedType,
+    matches_model: impl Fn(&ExternalTypeSpec<PlannedFamily>) -> bool + Copy,
+) -> bool {
+    let uses_model = |kind: &PlannedType| type_uses_external_model(kind, matches_model);
     match kind {
-        TypeSpec::External(ExternalTypeSpec::Json(_)) => true,
-        TypeSpec::Option(inner) | TypeSpec::List(inner) => is_json_planned_type(inner),
+        TypeSpec::Option(inner) | TypeSpec::List(inner) => uses_model(inner),
+        TypeSpec::Tuple(items) => items.iter().any(uses_model),
+        TypeSpec::Map(key, value) => uses_model(key) || uses_model(value),
+        TypeSpec::Result { ok, err } => ok.iter().chain(err).any(|kind| uses_model(kind)),
+        TypeSpec::Resource(resource) => resource.wire_type.as_ref().is_some_and(matches_model),
+        TypeSpec::External(ExternalTypeSpec::Alias(alias)) => uses_model(&alias.target),
+        TypeSpec::External(external) => matches_model(external),
         _ => false,
     }
 }
 
-/// True when this plan's generated surface is JSON-Schema-shaped.
-///
-/// A service module that declares no models of its own — every operation type is
-/// a `$ref` into another file — owns no external declaration after reachability
-/// pruning (Go flattens the tree into one package, so the foreign declaration is
-/// emitted by its own module and dropped here). Reading only `spec.types` there
-/// said "no JSON models" and selected the WIT/proto backend, which emits
-/// `workflow.Context` operation functions instead of the `var <Service>` binding.
-/// The operations' own type expressions survive pruning, so ask them too.
+// References can outlive their declarations in a leaf after reachability
+// pruning. For example, a JSON Schema operation can refer to a sibling file's
+// model, and a protobuf operation can refer directly to an imported message.
+fn plan_model_type_references(api_plan: &PlannedSpec) -> impl Iterator<Item = &PlannedType> {
+    let operation_types = api_plan
+        .services
+        .iter()
+        .flat_map(|service| &service.operations)
+        .flat_map(|operation| [operation.input_type(), operation.output_type()])
+        .flatten();
+    let record_fields = api_plan
+        .records()
+        .flat_map(|(_, record)| record.model_fields().map(|(_, field)| &field.field_type));
+    let variant_payloads = api_plan.variants().flat_map(|(_, variant)| {
+        variant
+            .cases
+            .iter()
+            .filter_map(|case| case.payload.as_ref())
+    });
+    operation_types.chain(record_fields).chain(variant_payloads)
+}
+
 fn plan_uses_json_models(api_plan: &PlannedSpec) -> bool {
     api_plan
         .external_types()
         .any(|(_, binding)| binding.json_model().is_some())
+        || plan_model_type_references(api_plan).any(|kind| {
+            type_uses_external_model(kind, |model| matches!(model, ExternalTypeSpec::Json(_)))
+        })
+}
+
+fn plan_uses_proto_models(api_plan: &PlannedSpec) -> bool {
+    api_plan
+        .external_types()
+        .any(|(_, binding)| binding.proto_alias().is_some())
         || api_plan
-            .services
-            .iter()
-            .flat_map(|service| &service.operations)
-            .any(|operation| {
-                [operation.input_type(), operation.output_type()]
-                    .into_iter()
-                    .flatten()
-                    .any(is_json_planned_type)
-            })
+            .records()
+            .any(|(_, record)| record.data.proto.is_some())
+        || api_plan.enums().any(|(_, enumeration)| {
+            enumeration
+                .source
+                .as_ref()
+                .and_then(|source| source.proto())
+                .is_some()
+        })
+        || api_plan.flags().any(|(_, flags)| {
+            flags
+                .source
+                .as_ref()
+                .and_then(|source| source.proto())
+                .is_some()
+        })
+        || api_plan.variants().any(|(_, variant)| {
+            matches!(
+                variant.source,
+                Some(ExternalVariantSourceSpec::ProtoOneof(_))
+            )
+        })
+        || plan_model_type_references(api_plan).any(|kind| {
+            type_uses_external_model(kind, |model| matches!(model, ExternalTypeSpec::Proto(_)))
+        })
 }
 
 impl GoExternalModels {
-    fn new(
-        api_plan: &PlannedSpec,
-        package: GoPackageContext,
-        support_package: Option<&str>,
-    ) -> Self {
-        if plan_uses_json_models(api_plan) {
-            Self::Json(json::ModelBackend::new(
+    fn new(api_plan: &PlannedSpec, package: GoPackageContext, options: &GoOptions) -> Result<Self> {
+        match (
+            plan_uses_json_models(api_plan),
+            plan_uses_proto_models(api_plan),
+        ) {
+            (true, true) => Err(Error::MixedGoModelTypes),
+            (true, false) => Ok(Self::Json(json::ModelBackend::new(
                 crate::nexgen_config::current()
                     .targets
                     .contains(&GenerationTarget::Workflow),
-            ))
-        } else {
-            Self::Proto(proto::ModelBackend::new(
+            ))),
+            // The non-JSON backend also renders WIT models with no protobuf backing.
+            (false, _) => Ok(Self::Proto(proto::ModelBackend::new(
                 package,
-                support_package.map(str::to_string),
-            ))
+                options.support_package.clone(),
+                options.proto_operation_references,
+            ))),
         }
     }
 
@@ -1470,7 +1617,10 @@ impl GoExternalModels {
     }
 
     fn renders_operation_references(&self) -> bool {
-        matches!(self, Self::Json(_))
+        match self {
+            Self::Json(_) => true,
+            Self::Proto(backend) => backend.renders_operation_references(),
+        }
     }
 
     fn render_operation_references(
@@ -1481,6 +1631,9 @@ impl GoExternalModels {
         match self {
             Self::Json(backend) if backend.is_active() => {
                 Ok(Some(backend.render_services(api_plan, package)?))
+            }
+            Self::Proto(backend) if backend.renders_operation_references() => {
+                backend.render_operation_references(api_plan).map(Some)
             }
             _ => Ok(None),
         }
@@ -1528,11 +1681,7 @@ impl<'a> ApiPlanner<'a> {
             })
             .collect();
 
-        let mut external_models = GoExternalModels::new(
-            api_plan,
-            package.clone(),
-            options.support_package.as_deref(),
-        );
+        let mut external_models = GoExternalModels::new(api_plan, package.clone(), options)?;
         external_models.adopt_tree_models(tree_models);
         external_models.prepare(api_plan)?;
 
@@ -1775,6 +1924,10 @@ impl<'a> ApiPlanner<'a> {
         {
             self.imports.insert(path.to_string());
         }
+        // Rendering protobuf operation references registers their Go imports.
+        let operation_references = self
+            .external_models
+            .render_operation_references(self.api_plan, &self.package)?;
         let mut external_imports = self.external_models.imports();
         for (path, alias) in &self.aliased_imports {
             if let Some((_, existing)) = external_imports
@@ -1891,9 +2044,7 @@ impl<'a> ApiPlanner<'a> {
             &self.imports,
             &external_imports,
             &model_fragments.body,
-            self.external_models
-                .render_operation_references(self.api_plan, &self.package)?
-                .as_deref(),
+            operation_references.as_deref(),
             self.enums.values().collect::<Vec<_>>().as_slice(),
             self.flags.values().collect::<Vec<_>>().as_slice(),
             self.variants.values().collect::<Vec<_>>().as_slice(),
@@ -1908,7 +2059,12 @@ impl<'a> ApiPlanner<'a> {
 
         let mut files = GeneratedFileMap::default();
         let file_name = file_name.unwrap_or_else(|| {
-            if self.external_models.renders_operation_references() {
+            if self.external_models.renders_operation_references()
+                && let GeneratedFileOrigin::ServiceDeclaration { source, .. } = &primary_origin
+                && let Some(stem) = source.file_stem().and_then(|s| s.to_str())
+            {
+                PathBuf::from(format!("{stem}_nexus.pb.go"))
+            } else if self.external_models.renders_operation_references() {
                 PathBuf::from(format!("{}.go", self.package.package_name))
             } else {
                 go_api_file_name(self.api_plan)
@@ -6942,6 +7098,65 @@ mod tests {
             package.system_nexus_context_type(),
             "commonconverter.SystemNexusContext"
         );
+    }
+
+    #[test]
+    fn rejects_mixed_json_and_protobuf_models_for_either_operation_style() {
+        use super::{ApiPlanner, Error, GoOptions, PlannedJsonType, PlannedProtoType, PlannedSpec};
+        use crate::planning::PlannedProtoMessageType;
+        use crate::spec::TypeDeclSpec;
+        use crate::spec::{ExternalTypeBindingSpec, JsonModelBindingSpec, ProtoAliasBindingSpec};
+
+        let json_model = ExternalTypeBindingSpec::JsonModel(JsonModelBindingSpec {
+            model: PlannedJsonType {
+                full_name: "JsonModel".to_owned(),
+                module_path: None,
+                model_name: "JsonModel".to_owned(),
+                schema: serde_json::json!({"type": "object"}),
+            },
+            type_name: Default::default(),
+        });
+        let proto_model = ExternalTypeBindingSpec::ProtoAlias(ProtoAliasBindingSpec {
+            proto: PlannedProtoType::Message(PlannedProtoMessageType {
+                proto: super::local_type_info("example.Message"),
+                model_name: "Message".to_owned(),
+                replacement: None,
+                authored_type: None,
+            }),
+            reference: Default::default(),
+            type_name: Default::default(),
+            replacement: None,
+            authored_type: None,
+        });
+        let plan = PlannedSpec {
+            module_path: Default::default(),
+            data: Default::default(),
+            version: String::new(),
+            services: Vec::new(),
+            model_scope: None,
+            types: [
+                (
+                    "JsonModel".to_owned(),
+                    TypeDeclSpec::External(json_model).into(),
+                ),
+                (
+                    "example.Message".to_owned(),
+                    TypeDeclSpec::External(proto_model).into(),
+                ),
+            ]
+            .into(),
+        };
+        for proto_operation_references in [false, true] {
+            let options = GoOptions {
+                output_dir_name: "bindings".to_owned(),
+                proto_operation_references,
+                ..Default::default()
+            };
+            assert!(matches!(
+                ApiPlanner::new(&plan, &options, &[]),
+                Err(Error::MixedGoModelTypes)
+            ));
+        }
     }
 
     #[test]

@@ -1,0 +1,12 @@
+version: v2
+inputs:
+  - directory: proto
+plugins:
+  - local: [go, run, -mod=readonly, google.golang.org/protobuf/cmd/protoc-gen-go]
+    out: .
+    opt: module=samples/go/protobuf
+  - local: [cargo, run, --quiet, --locked, --bin, protoc-gen-nexgen]
+    out: .
+    opt: lang=go
+    # The messages-only directory has no service to generate on its own.
+    strategy: all

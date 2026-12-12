@@ -441,6 +441,7 @@ pub enum TsDateTimeTypes {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct GenerateFilesOptions {
     pub(crate) go_output_dir_name: String,
+    pub(crate) go_proto_operation_references: bool,
     pub(crate) java_package_root: Option<String>,
     pub(crate) support_package: Option<String>,
     /// The TypeScript temporal representation (`--date-time-types`); ignored by
@@ -549,6 +550,7 @@ fn generate_go_tree(
         tree,
         &go::GoOptions {
             output_dir_name: options.go_output_dir_name,
+            proto_operation_references: options.go_proto_operation_references,
             support_package: options.support_package,
         },
     )

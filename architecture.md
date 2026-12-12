@@ -20,6 +20,16 @@ models owned by each source. The metadata stays with each declaration through
 family transformations and supplies reachability roots; later passes do not
 inspect the input format to reconstruct them.
 
+The `protoc-gen-nexgen` preview is a separate entry point. It lowers a service
+from the `protoc` request into the same authored API spec, using external type
+references for RPC messages. It passes the request's descriptor set to the
+shared compiler so the Go backend can resolve imports for those messages. The Go
+generator uses the same operation-reference hook for protobuf and JSON Schema.
+The protobuf backend renders the service definitions and records their message
+imports before the shared Go generator assembles the file. Go selects the model
+backend from the planned types and rejects plans that mix JSON Schema and
+protobuf models.
+
 Native WIT declarations own their external protobuf source metadata. External
 type bindings are reserved for non-native WIT overrides and JSON Schema models;
 the protobuf planning helpers resolve source metadata from either form without
