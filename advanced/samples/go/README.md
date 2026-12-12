@@ -1,4 +1,9 @@
-# Go WIT samples
+# Go samples
+
+See the [protobuf example](protobuf/README.md) to generate Nexus bindings from a
+service definition using Buf or protoc.
+
+## WIT samples
 
 WIT-generated packages live in directories such as `protobackedshowcase/` and
 `protooneof/`. Hand-written converters live in [`support/`](support/) for

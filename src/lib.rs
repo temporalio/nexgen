@@ -48,21 +48,6 @@ pub struct GenerateRequest {
     pub dotnet_namespace: Option<String>,
 }
 
-/// Generate Go service definitions without a source-derived file name.
-pub fn generate_go_definitions(
-    spec: spec::ApiSpec,
-    descriptors: &DescriptorIndex,
-    package_name: &str,
-) -> Result<GeneratedFiles> {
-    generate_proto_definitions(
-        Language::Go,
-        spec,
-        descriptors,
-        PathBuf::new(),
-        package_name,
-    )
-}
-
 /// Compile external message types and service definitions from a protoc request.
 pub fn generate_proto_definitions(
     language: Language,

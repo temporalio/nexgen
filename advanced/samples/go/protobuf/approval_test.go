@@ -1,22 +1,25 @@
-package spike
+//go:build integration
+
+package protobuf_test
 
 import (
 	"context"
-	"os"
+	"os/exec"
 	"testing"
 	"time"
 
-	"example.com/nexgen-go-spike/bindings"
-	messagesv1 "example.com/nexgen-go-spike/messages/v1"
 	"github.com/nexus-rpc/sdk-go/nexus"
 	enumspb "go.temporal.io/api/enums/v1"
+	"go.temporal.io/sdk/advanced/samples/go/protobuf/bindings"
+	messagesv1 "go.temporal.io/sdk/advanced/samples/go/protobuf/messages/v1"
 	"go.temporal.io/sdk/client"
+	"go.temporal.io/sdk/testsuite"
 	"go.temporal.io/sdk/worker"
 	"go.temporal.io/sdk/workflow"
 )
 
 const (
-	endpoint = "approval-spike"
+	endpoint = "approvals"
 	revision = 9_007_199_254_740_993
 )
 
@@ -40,15 +43,26 @@ func TestApprovalNexusRoundTrip(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 
-	address := os.Getenv("NEXGEN_SPIKE_ADDRESS")
-	if address == "" {
-		address = "127.0.0.1:17233"
-	}
-	temporalClient, err := client.Dial(client.Options{HostPort: address})
+	cli, err := exec.LookPath("temporal")
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer temporalClient.Close()
+	server, err := testsuite.StartDevServer(ctx, testsuite.DevServerOptions{ExistingPath: cli})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := server.Stop(); err != nil {
+			t.Error(err)
+		}
+	})
+	temporalClient := server.Client()
+	create := exec.CommandContext(ctx, cli, "--address", server.FrontendHostPort(),
+		"operator", "nexus", "endpoint", "create", "--name", endpoint,
+		"--target-namespace", "default", "--target-task-queue", endpoint)
+	if output, err := create.CombinedOutput(); err != nil {
+		t.Fatalf("create Nexus endpoint: %v: %s", err, output)
+	}
 
 	service := nexus.NewService(bindings.ApprovalService.ServiceName)
 	operation := nexus.NewSyncOperation(

@@ -4,7 +4,7 @@ package bindings
 
 import (
 	"github.com/nexus-rpc/sdk-go/nexus"
-	messagesv1 "example.com/nexgen-go-spike/messages/v1"
+	messagesv1 "go.temporal.io/sdk/advanced/samples/go/protobuf/messages/v1"
 )
 
 // ApprovalService is the Nexus service binding for "ApprovalService".
