@@ -2057,7 +2057,7 @@ impl<'a> ApiPlanner<'a> {
 
         let mut files = GeneratedFileMap::default();
         let file_name = file_name.unwrap_or_else(|| {
-            if self.external_models.renders_operation_references() {
+            if self.external_models.renders_operation_references() && let GeneratedFileOrigin::ServiceDeclaration {source,..} = &primary_origin && let Some(stem) = source.file_stem().and_then(|s|s.to_str()) { PathBuf::from(format!("{stem}_nexus.pb.go")) } else if self.external_models.renders_operation_references() {
                 PathBuf::from(format!("{}.go", self.package.package_name))
             } else {
                 go_api_file_name(self.api_plan)

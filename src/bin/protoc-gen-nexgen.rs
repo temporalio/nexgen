@@ -2,7 +2,8 @@ use std::error::Error;
 use std::io::{self, Read, Write};
 
 use nexgen::descriptors::DescriptorIndex;
-use nexgen::generate_go_definitions;
+use nexgen::generate_proto_definitions;
+use nexgen::language::Language;
 use nexgen::spec::{ApiSpec, ExternalTypeSpec, OperationSpec, ServiceSpec, Symbol, TypeSpec};
 use prost::Message;
 use prost_reflect::{DescriptorPool, ServiceDescriptor};
@@ -12,7 +13,7 @@ use prost_types::compiler::{
 };
 use prost_types::{FileDescriptorSet, MethodDescriptorProto};
 
-const GO_PACKAGE: &str = "bindings";
+const PACKAGE: &str = "bindings";
 
 // Keep proto_file as raw bytes until reflection decodes it. prost-types drops
 // custom options when it decodes FileDescriptorProto into its generated struct.
@@ -31,9 +32,9 @@ fn main() -> Result<(), Box<dyn Error>> {
     io::stdin().read_to_end(&mut bytes)?;
     let request = PluginRequest::decode(prost::bytes::Bytes::from(bytes))?;
     let response = match generate(request) {
-        Ok(file) => CodeGeneratorResponse {
+        Ok(files) => CodeGeneratorResponse {
             supported_features: Some(Feature::Proto3Optional as u64),
-            file: vec![file],
+            file: files,
             ..Default::default()
         },
         Err(error) => CodeGeneratorResponse {
@@ -45,7 +46,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-fn generate(request: PluginRequest) -> Result<File, Box<dyn Error>> {
+fn generate(request: PluginRequest) -> Result<Vec<File>, Box<dyn Error>> {
     if request.parameter.as_deref() != Some("lang=go") {
         return Err("the nexgen plugin preview requires --nexgen_opt=lang=go".into());
     }
@@ -67,15 +68,14 @@ fn generate(request: PluginRequest) -> Result<File, Box<dyn Error>> {
     if services.next().is_some() {
         return Err("the nexgen plugin preview supports one service per invocation".into());
     }
-    let basename = service
-        .parent_file_descriptor_proto()
-        .name()
-        .rsplit('/')
-        .next()
-        .and_then(|name| name.strip_suffix(".proto"))
-        .filter(|name| !name.is_empty())
-        .ok_or("expected the service input file to have a .proto filename")?;
-    let output_name = format!("{GO_PACKAGE}/{basename}_nexus.pb.go");
+    let source_path = std::path::PathBuf::from(service.parent_file_descriptor_proto().name());
+    if source_path
+        .extension()
+        .and_then(|extension| extension.to_str())
+        != Some("proto")
+    {
+        return Err("expected the service input file to have a .proto filename".into());
+    }
     let operations = service
         .service_descriptor_proto()
         .method
@@ -107,16 +107,23 @@ fn generate(request: PluginRequest) -> Result<File, Box<dyn Error>> {
     let descriptors = DescriptorIndex::from_descriptor_set(FileDescriptorSet {
         file: pool.file_descriptor_protos().cloned().collect(),
     })?;
-    let generated = generate_go_definitions(spec, &descriptors, GO_PACKAGE)?;
-    if generated.files.len() != 1 {
-        return Err("expected a single generated Go file".into());
-    }
-    let source = generated.files.into_values().next().expect("one file");
-    Ok(File {
-        name: Some(output_name),
-        content: Some(source),
-        ..Default::default()
-    })
+    let generated =
+        generate_proto_definitions(Language::Go, spec, &descriptors, source_path, PACKAGE)?;
+    Ok(generated
+        .files
+        .into_iter()
+        .map(|(path, source)| File {
+            name: Some(format!(
+                "{PACKAGE}/{}",
+                path.iter()
+                    .map(|p| p.to_string_lossy())
+                    .collect::<Vec<_>>()
+                    .join("/")
+            )),
+            content: Some(source),
+            ..Default::default()
+        })
+        .collect())
 }
 
 fn nexus_service_name(service: &ServiceDescriptor) -> String {

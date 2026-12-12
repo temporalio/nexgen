@@ -48,20 +48,38 @@ pub struct GenerateRequest {
     pub dotnet_namespace: Option<String>,
 }
 
-/// Prototype entry point for the standalone protoc plugin.
+/// Generate Go service definitions without a source-derived file name.
 pub fn generate_go_definitions(
     spec: spec::ApiSpec,
     descriptors: &DescriptorIndex,
     package_name: &str,
 ) -> Result<GeneratedFiles> {
-    generator::generate_files_for_tree_with_mode_and_options(
+    generate_proto_definitions(
         Language::Go,
-        ApiSpecTree::single(spec),
+        spec,
+        descriptors,
+        PathBuf::new(),
+        package_name,
+    )
+}
+
+/// Compile external message types and service definitions from a protoc request.
+pub fn generate_proto_definitions(
+    language: Language,
+    spec: spec::ApiSpec,
+    descriptors: &DescriptorIndex,
+    source_path: PathBuf,
+    package_name: &str,
+) -> Result<GeneratedFiles> {
+    let tree = ApiSpecTree::single_from_path(spec, source_path);
+    generator::generate_files_for_tree_with_mode_and_options(
+        language,
+        tree,
         descriptors,
         GenerationMode::DefinitionsOnly,
         GenerateFilesOptions {
             go_output_dir_name: package_name.to_owned(),
-            go_proto_operation_references: true,
+            go_proto_operation_references: language == Language::Go,
             ..Default::default()
         },
     )

@@ -2427,11 +2427,15 @@ pub struct ApiSpecTree<F: TypeFamily = AuthoredFamily> {
 
 impl ApiSpecTree<AuthoredFamily> {
     pub fn single(spec: ApiSpec) -> Self {
+        Self::single_from_path(spec, PathBuf::new())
+    }
+
+    pub(crate) fn single_from_path(spec: ApiSpec, source_path: PathBuf) -> Self {
         Self {
             root: ApiSpecNode::Leaf(ApiSpecLeaf {
                 module_path: ModulePath::default(),
                 source_root: PathBuf::new(),
-                source_path: PathBuf::new(),
+                source_path,
                 spec,
             }),
         }
