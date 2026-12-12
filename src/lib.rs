@@ -57,11 +57,11 @@ pub fn generate_proto_definitions(
     package_name: &str,
 ) -> Result<GeneratedFiles> {
     let tree = ApiSpecTree::single_from_path(spec, source_path);
-    generator::generate_files_for_tree_with_mode_and_options(
+    generator::generate_files_for_tree_with_targets_and_options(
         language,
         tree,
         descriptors,
-        GenerationMode::DefinitionsOnly,
+        &[],
         GenerateFilesOptions {
             go_output_dir_name: package_name.to_owned(),
             go_proto_operation_references: language == Language::Go,

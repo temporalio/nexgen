@@ -17,11 +17,11 @@ use crate::planning::{
     PlannedResourceMethodResultKind as PlannedResourceMethodResult, PlannedSpec, PlannedType,
 };
 use crate::spec::{
-    AliasTypeSpec, EnumSpec, ExternalTypeSpec, FlagsSpec,
+    AliasTypeSpec, EnumSpec, ExternalTypeSpec, ExternalVariantSourceSpec, FlagsSpec,
     FunctionArgsSpec as GenericFunctionArgsSpec, FunctionFieldSpec as GenericFunctionFieldSpec,
     FunctionResultSpec as GenericFunctionResultSpec, IntSpec, ModulePath, OperationSpec,
-    RecordFieldSpec, RecordSpec, SelectedTextSpec, TypeReplacementSpec, TypeSpec, VariantSpec,
-    ServiceSpec,
+    RecordFieldSpec, RecordSpec, SelectedTextSpec, ServiceSpec, TypeReplacementSpec, TypeSpec,
+    VariantSpec,
 };
 use crate::spec::{ApiSpecBranch, ApiSpecLeaf, ApiSpecNode, ApiSpecTree};
 
@@ -1481,7 +1481,9 @@ impl GoExternalModels {
         ) {
             (true, true) => Err(Error::MixedGoModelTypes),
             (true, false) => Ok(Self::Json(json::ModelBackend::new(
-                crate::nexgen_config::current().targets.contains(&GenerationTarget::Workflow),
+                crate::nexgen_config::current()
+                    .targets
+                    .contains(&GenerationTarget::Workflow),
             ))),
             // The non-JSON backend also renders WIT models with no protobuf backing.
             (false, _) => Ok(Self::Proto(proto::ModelBackend::new(
@@ -2057,7 +2059,12 @@ impl<'a> ApiPlanner<'a> {
 
         let mut files = GeneratedFileMap::default();
         let file_name = file_name.unwrap_or_else(|| {
-            if self.external_models.renders_operation_references() && let GeneratedFileOrigin::ServiceDeclaration {source,..} = &primary_origin && let Some(stem) = source.file_stem().and_then(|s|s.to_str()) { PathBuf::from(format!("{stem}_nexus.pb.go")) } else if self.external_models.renders_operation_references() {
+            if self.external_models.renders_operation_references()
+                && let GeneratedFileOrigin::ServiceDeclaration { source, .. } = &primary_origin
+                && let Some(stem) = source.file_stem().and_then(|s| s.to_str())
+            {
+                PathBuf::from(format!("{stem}_nexus.pb.go"))
+            } else if self.external_models.renders_operation_references() {
                 PathBuf::from(format!("{}.go", self.package.package_name))
             } else {
                 go_api_file_name(self.api_plan)

@@ -90,6 +90,7 @@ fn generate(request: PluginRequest) -> Result<Vec<File>, Box<dyn Error>> {
             code_name: Default::default(),
             doc: Default::default(),
             namespace: Default::default(),
+            facade: Default::default(),
             operations_class: Default::default(),
             endpoint: None,
             experimental: false,
@@ -156,6 +157,10 @@ fn operation(method: MethodDescriptor) -> Result<OperationSpec, Box<dyn Error>> 
         input: Some(proto_type(method.input().full_name())),
         output: Some(proto_type(method.output().full_name())),
         output_transform: None,
+        poll: None,
+        api_omitted: Default::default(),
+        storage_target: Default::default(),
+        context_propagation_header: Default::default(),
         serialization_context: Default::default(),
         data: (),
     })

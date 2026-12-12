@@ -20,10 +20,10 @@ use crate::generator::go::{
     PlannedOperationResourceReturn, PlannedScalarType, PlannedTypeInfo, PlannedValueType,
     RenderedField, RenderedModel, RenderedService, go_authored_type_annotation,
     go_declaration_name, go_field_name, go_replacement_type_name, go_unexported_name,
-    operation_output, planned_field, planned_field_kind, planned_message_type,
+    operation_output, planned_field, planned_field_kind, planned_message_type, planned_value_type,
     public_default_punning_zero_for_field, record_for_model_key, render_operation_execution,
-    render_operation_future_adapter, resolve_resource_field_kind, split_go_type_decl_name,
-    render_service_definition,
+    render_operation_future_adapter, render_service_definition, resolve_resource_field_kind,
+    split_go_type_decl_name,
 };
 
 #[derive(Debug, Default)]
@@ -219,7 +219,8 @@ impl ModelBackend {
                     return Ok("nexus.NoValue".to_owned());
                 };
                 self.value_proto_type(&planned_value_type(ty, plan))
-                    .map_err(|reason| Error::UnsupportedGoType {
+                    .map_err(|reason| Error::UnsupportedType {
+                        language: crate::language::Language::Go,
                         context: service.name.clone(),
                         reason,
                     })
