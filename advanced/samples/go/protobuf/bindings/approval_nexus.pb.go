@@ -13,7 +13,6 @@ var ApprovalService = struct {
 	// GetApprovalStatus is the "GetApprovalStatus" Nexus operation.
 	GetApprovalStatus nexus.OperationReference[*messagesv1.GetApprovalStatusRequest, *messagesv1.GetApprovalStatusResponse]
 }{
-	ServiceName: "ApprovalService",
+	ServiceName:       "ApprovalService",
 	GetApprovalStatus: nexus.NewOperationReference[*messagesv1.GetApprovalStatusRequest, *messagesv1.GetApprovalStatusResponse]("GetApprovalStatus"),
 }
-

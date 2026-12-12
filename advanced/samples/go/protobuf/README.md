@@ -6,6 +6,7 @@ message types and Nexus operation references using Buf, Go, and Cargo.
 
 ```sh
 buf generate
+go fmt ./...
 ```
 
 Buf runs the two plugins in [buf.gen.yaml](buf.gen.yaml). The Go plugin writes
