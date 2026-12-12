@@ -1,0 +1,7 @@
+languages = ["python"]
+system_nexus = true
+targets = ["workflow", "client"]
+
+[error]
+kind = "invalid-resource-method"
+contains = ["has `@nexus.impl`, but returns `job`, a resource with `@nexus.close`"]

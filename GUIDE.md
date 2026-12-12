@@ -25,6 +25,7 @@ of `@nexus` directives.
   - [Closing a Resource](#closing-a-resource)
   - [Variadic Items](#variadic-items)
   - [Methods With No Wait](#methods-with-no-wait)
+  - [Method Implementations](#method-implementations)
   - [Edge Cases and Error Conditions](#edge-cases-and-error-conditions)
 - [Proto-Backed Models](#proto-backed-models)
   - [Transfer-Type Conversion](#transfer-type-conversion)
@@ -965,6 +966,41 @@ nexgen refuses the directive on a method that binds no operation or has
 `@nexus.close`, and when its operation has `@nexus.poll`, an output transform,
 or a resource result. A method result must be the same as the operation output.
 Python ignores it, because the handle type comes from the operation output.
+
+### Method Implementations
+
+`@nexus.impl python="<function>" python-type="<type>"` makes a resource method a
+plain `def` that builds its request and returns
+`<function>(nexus_client, request)`. The function is in the `--support-package`.
+nexgen can't read the return type from the support code, so `python-type` gives
+it. An async function returns an awaitable. `python-type-import` gives the
+modules that the type uses, separated by commas. The directive needs System
+Nexus, and only Python generates it. A shared WIT gives the function with
+`python=`, which other generators ignore.
+
+```wit
+resource %stream {
+  /// @nexus.operation "append-records"
+  /// @nexus.varargs "records"
+  /// @nexus.no-wait
+  /// @nexus.impl python="append_records"
+  append: func(records: list<append-record>);
+}
+```
+
+```python
+def append_records(nexus_client, request, *, rpc_metadata=None, rpc_timeout=None): ...
+```
+
+With `@nexus.no-wait`, as here, the method returns the handle of its operation,
+and the directive takes no `python-type`. Both targets give the function their
+Nexus client, because client code has no other way to get one. A client method
+also gives `rpc_metadata` and `rpc_timeout` as keywords.
+
+nexgen refuses the directive on a method that binds no operation, has
+`@nexus.close`, or returns a resource with `@nexus.close`, and when its
+operation has `@nexus.poll`. Both uses of `@nexus.close` put the method in an
+`async with` block, which needs an `async def`.
 
 ### Edge Cases and Error Conditions
 
@@ -1957,6 +1993,7 @@ below, such as protobuf bindings, function signatures, and conflicting options.
 | `@nexus.close`                          | resource method                                                                               |
 | `@nexus.varargs`                        | resource method                                                                               |
 | `@nexus.no-wait`                        | resource method                                                                               |
+| `@nexus.impl`                           | resource method                                                                               |
 
 <!-- annotation-placements:end -->
 
@@ -2034,6 +2071,7 @@ The catalog currently declares these restrictions:
 | `@nexus.context-propagation`            | go, java             | required                |
 | `@nexus.merge-from-function`            | java                 | not required by catalog |
 | `@nexus.no-wait`                        | none                 | required                |
+| `@nexus.impl`                           | python               | required                |
 
 <!-- annotation-availability:end -->
 
@@ -2879,6 +2917,18 @@ The method takes the items of that list parameter as positional arguments. See
 
 The method is a plain `def` that starts its operation with no wait and returns
 its handle. See [Methods With No Wait](#methods-with-no-wait).
+
+---
+
+### @nexus.impl
+
+**Placement:** Resource method **Syntax:**
+`@nexus.impl python="<function>" python-type="<type>"`, with optional
+`python-type-import="<modules>"`
+
+The method calls the support function with its Nexus client and its request, and
+returns what the function returns. A method with `@nexus.no-wait` takes no
+`python-type`. See [Method Implementations](#method-implementations).
 
 ---
 

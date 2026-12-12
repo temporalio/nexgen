@@ -245,6 +245,7 @@ interface stream-service {
     /// @nexus.operation "append-records"
     /// @nexus.varargs "records"
     /// @nexus.no-wait
+    /// @nexus.impl python="append_records"
     append: func(
       records: list<append-record>,
       producer: option<producer>,

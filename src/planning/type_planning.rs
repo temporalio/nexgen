@@ -868,6 +868,14 @@ impl<'a> TypePlanningContext<'a> {
                     sourced_params: method.sourced_params.clone(),
                     binding,
                     no_wait: method.no_wait,
+                    implementation: method.implementation.function.value().map(|function| {
+                        let implementation = &method.implementation;
+                        PlannedMethodImplementation {
+                            function: function.to_string(),
+                            return_type: implementation.return_type.value().map(str::to_string),
+                            type_import: implementation.type_import.value().map(str::to_string),
+                        }
+                    }),
                 })
             })
             .collect::<Result<Vec<_>>>()?;

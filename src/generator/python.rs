@@ -13,9 +13,9 @@ use crate::generator::{
 use crate::language::Language;
 use crate::nexgen_config::GenerationTarget;
 use crate::planning::{
-    PlannedFamily, PlannedOperationResourceFieldBinding, PlannedOperationResourceReturn,
-    PlannedProtoType, PlannedProtoTypeInfo, PlannedRecordType, PlannedResource,
-    PlannedResourceField, PlannedResourceHolder, PlannedResourceMethod,
+    PlannedFamily, PlannedMethodImplementation, PlannedOperationResourceFieldBinding,
+    PlannedOperationResourceReturn, PlannedProtoType, PlannedProtoTypeInfo, PlannedRecordType,
+    PlannedResource, PlannedResourceField, PlannedResourceHolder, PlannedResourceMethod,
     PlannedResourceMethodBindingSpec, PlannedResourceMethodResult, PlannedResourceMethodResultKind,
     PlannedSpec, PlannedType, flattened_list_field, message_model_name, operation_input_model,
     operation_output_direct_result,
@@ -1805,8 +1805,8 @@ impl<'a> ApiPlanner<'a> {
             }
         }
         if workflow && service.endpoint.is_some() {
-            // A no-wait method doesn't call the private function of its operation. Skip the
-            // function when nothing else calls it.
+            // No-wait and impl methods don't call the private function of their operation. Skip
+            // the function when nothing else calls it.
             let operation_functions = bound_operations
                 .iter()
                 .filter(|bound_operation| {
@@ -1814,6 +1814,7 @@ impl<'a> ApiPlanner<'a> {
                     !operation.api_omitted_for(GenerationTarget::Workflow)
                         || resource.methods_for(target).any(|method| {
                             !method.no_wait
+                                && method.implementation.is_none()
                                 && matches!(
                                     &method.binding,
                                     PlannedResourceMethodBindingSpec::Operation {
@@ -1841,6 +1842,15 @@ impl<'a> ApiPlanner<'a> {
             module_imports.insert("temporalio.workflow".to_string());
         }
         module_imports.insert("types".to_string());
+        for method in resource.methods_for(target) {
+            if let Some(PlannedMethodImplementation {
+                type_import: Some(modules),
+                ..
+            }) = &method.implementation
+            {
+                module_imports.extend(modules.split(',').map(|module| module.trim().to_string()));
+            }
+        }
         if client {
             // The RPC options of a client method.
             module_imports.insert("datetime".to_string());
@@ -2155,6 +2165,13 @@ impl<'a> ApiPlanner<'a> {
             Some(operation) if method.no_wait => {
                 no_wait_handle_annotation(service, operation, target)
             }
+            _ if let Some(PlannedMethodImplementation {
+                return_type: Some(return_type),
+                ..
+            }) = &method.implementation =>
+            {
+                return_type.clone()
+            }
             Some(operation) if operation.output_transform_expr.is_some() => {
                 operation_result_annotation(operation)
             }
@@ -2167,7 +2184,7 @@ impl<'a> ApiPlanner<'a> {
         );
         let param_exprs = self.resource_method_param_exprs(method);
         let optional_params = resource_method_optional_params(method);
-        output.push_str(if method.no_wait {
+        output.push_str(if method.no_wait || method.implementation.is_some() {
             "    def "
         } else {
             "    async def "
@@ -2198,7 +2215,29 @@ impl<'a> ApiPlanner<'a> {
                     self.api_plan,
                     target,
                 );
-                if method.no_wait {
+                if let Some(PlannedMethodImplementation { function, .. }) = &method.implementation {
+                    render_resource_method_request(output, &request_expr);
+                    // Client code has no other way to get a Nexus client. Workflow code passes one
+                    // too, so the function has one signature.
+                    let nexus_client = if client {
+                        format!(
+                            "self.{}",
+                            resource_client_identifier(resource, "_nexus_client")
+                        )
+                    } else {
+                        render_workflow_method_nexus_client(output, service);
+                        "nexus_client".to_string()
+                    };
+                    let rpc_options = if client {
+                        ", rpc_metadata=rpc_metadata, rpc_timeout=rpc_timeout"
+                    } else {
+                        ""
+                    };
+                    output.push_str(&format!(
+                        "        return _support.{function}({nexus_client}, {}{rpc_options})\n",
+                        operation_input_wire_expr(operation)
+                    ));
+                } else if method.no_wait {
                     render_resource_method_request(output, &request_expr);
                     if client {
                         let client = format!(

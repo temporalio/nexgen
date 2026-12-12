@@ -3023,6 +3023,8 @@ fn build_resource_method(
     let varargs = build_resource_method_varargs(&params, &directives, path, &context)?;
     let api_omitted = build_resource_method_api_omit(&directives, path, &context)?;
     let no_wait = directive(&directives, "no-wait", path, &context)?.is_some();
+    let implementation =
+        build_resource_method_impl(no_wait, &directives, path, &context, language)?;
 
     let method = ResourceMethodSpec {
         name: method_name,
@@ -3035,8 +3037,62 @@ fn build_resource_method(
         varargs,
         api_omitted,
         no_wait,
+        implementation,
     };
     Ok((method, close))
+}
+
+/// nexgen can't read the return type from the support code, so the directive gives it. A no-wait
+/// method returns the operation handle, so it gives no type.
+fn build_resource_method_impl(
+    no_wait: bool,
+    directives: &[Directive],
+    path: &Path,
+    context: &str,
+    language: Language,
+) -> Result<MethodImplementationSpec> {
+    let Some(impl_directive) = directive(directives, "impl", path, context)? else {
+        return Ok(MethodImplementationSpec {
+            function: LanguageStringSpec::default(),
+            return_type: LanguageStringSpec::default(),
+            type_import: LanguageStringSpec::default(),
+        });
+    };
+    let invalid = |reason: String| Error::InvalidWitDirective {
+        path: path.to_path_buf(),
+        context: context.to_string(),
+        directive: "@nexus.impl".to_string(),
+        reason,
+    };
+    let function = build_operation_context_helper(directives, "impl", path, context)?;
+    if function.is_empty() {
+        return Err(invalid(
+            "needs a support function that takes the Nexus client and the request".to_string(),
+        ));
+    }
+    let return_type = directive_prefixed_language_string(impl_directive, "type");
+    let key = language_key(language);
+    if no_wait && !return_type.is_empty() {
+        return Err(invalid(
+            "takes no return type with `@nexus.no-wait`, since the method returns the operation \
+             handle"
+                .to_string(),
+        ));
+    }
+    if !no_wait
+        && function.for_language(language).is_some()
+        && return_type.for_language(language).is_none()
+    {
+        return Err(invalid(format!(
+            "needs `{key}-type` for the return type of the `{key}` function"
+        )));
+    }
+    let type_import = directive_prefixed_language_string(impl_directive, "type-import");
+    Ok(MethodImplementationSpec {
+        function,
+        return_type,
+        type_import,
+    })
 }
 
 /// A method that no target keeps has no use, so the directive must leave one target its method.

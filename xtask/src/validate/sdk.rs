@@ -281,6 +281,7 @@ fn validate_python(checkout: &Path, reports: &Path, runner: &mut Runner<'_>) -> 
             "tests/nexus/test_temporal_system_nexus.py",
             "tests/nexus/test_streams.py",
             "tests/nexus/test_streams_with_worker.py",
+            "tests/nexus/test_stream_support.py",
         ],
     )?;
     let report = reports.join("python.xml");
@@ -294,6 +295,7 @@ fn validate_python(checkout: &Path, reports: &Path, runner: &mut Runner<'_>) -> 
             "tests/nexus/test_temporal_system_nexus.py",
             "tests/nexus/test_streams.py",
             "tests/nexus/test_streams_with_worker.py",
+            "tests/nexus/test_stream_support.py",
             "tests/testing/test_stream_store.py",
             "--workflow-environment",
             "local",

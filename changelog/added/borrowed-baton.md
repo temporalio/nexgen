@@ -1,0 +1,1 @@
+Add `@nexus.impl python="<function>" python-type="<type>"` on System Nexus resource methods. The generated Python method is a plain `def` that returns `<function>(nexus_client, request)`. With `@nexus.no-wait` it returns the handle of the operation. Other generators ignore it.

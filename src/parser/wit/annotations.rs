@@ -459,7 +459,10 @@ const CATALOG: &[Annotation] = {
             languages: None,
             system_nexus: false,
             // The end of a scope awaits the close method.
-            conflicts: &[Conflict::new("no-wait", &[Method], Any)],
+            conflicts: &[
+                Conflict::new("no-wait", &[Method], Any),
+                Conflict::new("impl", &[Method], Any),
+            ],
         },
         Annotation {
             name: "varargs",
@@ -481,6 +484,20 @@ const CATALOG: &[Annotation] = {
             // generators reject the shared stream-service WIT.
             languages: None,
             system_nexus: true,
+            conflicts: &[Conflict::new("close", &[Method], Any)],
+        },
+        Annotation {
+            name: "impl",
+            sites: &[Method],
+            keys: &["value"],
+            language_keys: &["", "type", "type-import"],
+            repeatable: false,
+            // An SDK needs the support function before its language can take the directive, so a
+            // shared WIT gives it with `python=`, which the other generators ignore.
+            languages: Some(&[Language::Python]),
+            system_nexus: true,
+            // The method of a support function is a plain `def`, and the end of a scope awaits
+            // the close method.
             conflicts: &[Conflict::new("close", &[Method], Any)],
         },
     ]

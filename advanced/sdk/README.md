@@ -79,12 +79,12 @@ The SDK submodules under `repos/` record the exact commits used in CI. These
 temporary baselines provide capabilities not yet available together on SDK
 mainline:
 
-| SDK        | Upstream dependency                                                                                                                                                                           | Required capabilities                                                            |
-| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| Go         | [#2914](https://github.com/temporalio/sdk-go/pull/2914)                                                                                                                                       | Destination storage routing                                                      |
-| Python     | [#2267](https://github.com/temporalio/sdk-python/pull/2267), atop [#2268](https://github.com/temporalio/sdk-python/pull/2268)                                                                 | `start_operation_nowait`, tests of the no-wait Stream `append`                   |
-| TypeScript | [#2720](https://github.com/temporalio/sdk-typescript/pull/2720)                                                                                                                               | Destination storage routing                                                      |
-| .NET       | [#1060](https://github.com/temporalio/sdk-dotnet/pull/1060), atop [#1056](https://github.com/temporalio/sdk-dotnet/pull/1056) and [#1048](https://github.com/temporalio/sdk-dotnet/pull/1048) | Optional notification context, destination storage routing, interceptor dispatch |
+| SDK        | Upstream dependency                                                                                                                                                                           | Required capabilities                                                                    |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| Go         | [#2914](https://github.com/temporalio/sdk-go/pull/2914)                                                                                                                                       | Destination storage routing                                                              |
+| Python     | [#2269](https://github.com/temporalio/sdk-python/pull/2269), atop [#2267](https://github.com/temporalio/sdk-python/pull/2267) and [#2268](https://github.com/temporalio/sdk-python/pull/2268) | `start_operation_nowait`, Stream support functions, tests of the no-wait Stream `append` |
+| TypeScript | [#2720](https://github.com/temporalio/sdk-typescript/pull/2720)                                                                                                                               | Destination storage routing                                                              |
+| .NET       | [#1060](https://github.com/temporalio/sdk-dotnet/pull/1060), atop [#1056](https://github.com/temporalio/sdk-dotnet/pull/1056) and [#1048](https://github.com/temporalio/sdk-dotnet/pull/1048) | Optional notification context, destination storage routing, interceptor dispatch         |
 
 Use mainline once it contains the required SDK changes and consumes the matching
 released nexgen and API definitions. The
@@ -121,8 +121,8 @@ reports remain in the SDK's `temporal-sdk/build/` and
 `temporal-serviceclient/build/` directories.
 
 Python selects `tests/nexus/test_temporal_system_nexus.py`,
-`tests/nexus/test_streams.py`, `tests/nexus/test_streams_with_worker.py`, and
-`tests/testing/test_stream_store.py`.
+`tests/nexus/test_streams.py`, `tests/nexus/test_streams_with_worker.py`,
+`tests/nexus/test_stream_support.py`, and `tests/testing/test_stream_store.py`.
 
 .NET selects `NotificationTests`, `CompletionCallbackTests`,
 `NexusHandlerCallbackTests`, and `SystemNexusTests` in `tests/Temporalio.Tests`,

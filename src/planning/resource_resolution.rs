@@ -12,9 +12,9 @@ use crate::error::{Error, Result};
 use crate::nexgen_config::GenerationTarget;
 use crate::spec::{
     ApiSpec, ApiSpecTransform, ExternalTypeSpec, FieldPolicy, IntSpec, JsonModelSpec,
-    OperationSpec, RecordFieldSpec, RecordSpec, ResourceFieldSpec, ResourceMethodSpec,
-    ResourceResultSpec, ResourceSpec, SelectedFamily, SelectedResourceType, SelectedTextSpec,
-    ServiceSpec, Symbol, TextSpec, TypeFamily, TypeSpec,
+    MethodImplementationSpec, OperationSpec, RecordFieldSpec, RecordSpec, ResourceFieldSpec,
+    ResourceMethodSpec, ResourceResultSpec, ResourceSpec, SelectedFamily, SelectedResourceType,
+    SelectedTextSpec, ServiceSpec, Symbol, TextSpec, TypeFamily, TypeSpec,
 };
 use crate::spec::{ApiSpecLeaf, CompilerPass};
 
@@ -131,6 +131,7 @@ pub(crate) struct ResolvedResourceMethodSpec {
     pub(crate) sourced_params: BTreeMap<GenerationTarget, BTreeSet<String>>,
     pub(crate) binding: ResolvedResourceMethodBinding,
     pub(crate) no_wait: bool,
+    pub(crate) implementation: MethodImplementationSpec<SelectedFamily>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -437,7 +438,7 @@ fn resolve_resource_method(
                 ),
             });
         }
-        check_no_wait_operation(service, resource, method, Some(operation))?;
+        check_method_directive_operation(service, resource, method, Some(operation))?;
         return Ok(ResolvedResourceMethodSpec {
             name: method.name.clone(),
             doc: method.doc.clone(),
@@ -451,6 +452,7 @@ fn resolve_resource_method(
                 request_plan,
             },
             no_wait: method.no_wait,
+            implementation: method.implementation.clone(),
         });
     }
 
@@ -512,7 +514,7 @@ fn resolve_resource_method(
         }
         ResolvedResourceMethodBinding::Stub => None,
     };
-    check_no_wait_operation(service, resource, method, operation)?;
+    check_method_directive_operation(service, resource, method, operation)?;
     let (params, sourced_params) = match &binding {
         ResolvedResourceMethodBinding::Operation { request_plan, .. } => (
             bytes_bound_params(spec, &method.params, request_plan),
@@ -530,22 +532,45 @@ fn resolve_resource_method(
         sourced_params,
         binding,
         no_wait: method.no_wait,
+        implementation: method.implementation.clone(),
     })
 }
 
-/// The handle gives the raw result of the operation. A stub has no operation, and a poll, a
-/// transform or a resource result changes what the method returns.
-fn check_no_wait_operation(
+/// A stub has no operation, and a poll replaces the method with iterators. The no-wait handle
+/// gives the raw result, so a transform or a resource result changes what the method returns.
+fn check_method_directive_operation(
     service: &ServiceSpec<SelectedFamily>,
     resource: &ResourceSpec<SelectedFamily>,
     method: &ResourceMethodSpec<SelectedFamily>,
     operation: Option<&OperationSpec<SelectedFamily>>,
 ) -> Result<()> {
-    if !method.no_wait {
+    let directive = if method.no_wait {
+        "@nexus.no-wait"
+    } else if !method.implementation.function.is_empty() {
+        "@nexus.impl"
+    } else {
         return Ok(());
+    };
+    // A closable result goes into `async with`, which needs a coroutine function. The method of a
+    // support function is a plain `def`.
+    if let Some(result) = &method.result
+        && let TypeSpec::Resource(result_resource) = &result.result_type
+        && service
+            .resource(result_resource.as_str())
+            .is_some_and(|result_resource| result_resource.close.is_some())
+    {
+        return Err(Error::InvalidResourceMethod {
+            service: service.name.clone(),
+            resource: resource.name.to_upper_camel_case(),
+            method: method.name.to_string(),
+            reason: format!(
+                "has `{directive}`, but returns `{}`, a resource with `@nexus.close`",
+                result_resource.as_str()
+            ),
+        });
     }
     let reason = match operation {
-        None => "has `@nexus.no-wait`, but binds to no operation".to_string(),
+        None => format!("has `{directive}`, but binds to no operation"),
         Some(operation)
             if operation
                 .poll
@@ -553,13 +578,14 @@ fn check_no_wait_operation(
                 .is_some_and(|poll| !poll.next.is_empty()) =>
         {
             format!(
-                "has `@nexus.no-wait`, but its operation `{}` has `@nexus.poll`",
+                "has `{directive}`, but its operation `{}` has `@nexus.poll`",
                 operation.name
             )
         }
         Some(operation)
-            if operation.output_transform().is_some()
-                || matches!(operation.output_type(), Some(TypeSpec::Resource(_))) =>
+            if method.no_wait
+                && (operation.output_transform().is_some()
+                    || matches!(operation.output_type(), Some(TypeSpec::Resource(_)))) =>
         {
             format!(
                 "has `@nexus.no-wait`, but its operation `{}` doesn't return its result as is",

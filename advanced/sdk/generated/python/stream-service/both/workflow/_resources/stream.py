@@ -61,11 +61,7 @@ class Stream(typing.Generic[BodyT]):
             service="temporal.api.streamservice.v1.StreamService",
             endpoint=temporalio.nexus.system.TEMPORAL_SYSTEM_ENDPOINT,
         )
-        return nexus_client.start_operation_nowait(
-            operation="AppendRecords",
-            input=request,
-            output_type=AppendRecordsResponse,
-        )
+        return _support.append_records(nexus_client, request)
 
     async def read_page(
         self,

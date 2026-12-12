@@ -1,0 +1,25 @@
+package test:impl-return-type@1.0.0;
+
+world system { export log-service; }
+
+/// @nexus.endpoint "logs"
+interface log-service {
+  record count-request {
+    log-id: string,
+  }
+
+  record count-response {
+    count: u64,
+  }
+
+  resource log {
+    constructor(log-id: string);
+
+    // nexgen can't read the return type from the support code.
+    /// @nexus.operation "count"
+    /// @nexus.impl python="cached_count"
+    count: func() -> count-response;
+  }
+
+  count: func(request: count-request) -> count-response;
+}

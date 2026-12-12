@@ -72,11 +72,10 @@ class Stream(typing.Generic[BodyT]):
             ),
             records=[AppendRecord(body=value) for value in records],
         )
-        return self._nexus_client.start_operation_nowait(
-            operation=StreamService.append_records,
-            arg=request,
-            id=f"{_uuid.uuid4()}",
-            rpc_metadata=rpc_metadata or {},
+        return _support.append_records(
+            self._nexus_client,
+            request,
+            rpc_metadata=rpc_metadata,
             rpc_timeout=rpc_timeout,
         )
 
