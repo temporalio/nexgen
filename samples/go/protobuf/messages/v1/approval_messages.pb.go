@@ -128,7 +128,7 @@ const file_messages_v1_approval_messages_proto_rawDesc = "" +
 	"\x19GetApprovalStatusResponse\x12\x1f\n" +
 	"\vapproval_id\x18\x01 \x01(\tR\n" +
 	"approvalId\x12\x1a\n" +
-	"\brevision\x18\x02 \x01(\x03R\brevisionBHZFgo.temporal.io/sdk/advanced/samples/go/protobuf/messages/v1;messagesv1b\x06proto3"
+	"\brevision\x18\x02 \x01(\x03R\brevisionB,Z*samples/go/protobuf/messages/v1;messagesv1b\x06proto3"
 
 var (
 	file_messages_v1_approval_messages_proto_rawDescOnce sync.Once

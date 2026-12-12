@@ -18,7 +18,7 @@ With both plugin binaries on your PATH, the equivalent protoc command is:
 
 ```sh
 protoc -I proto --go_out=. \
-  --go_opt=module=go.temporal.io/sdk/advanced/samples/go/protobuf \
+  --go_opt=module=samples/go/protobuf \
   --nexgen_out=. --nexgen_opt=lang=go \
   proto/approvals/v1/approval.proto proto/messages/v1/approval_messages.proto
 ```

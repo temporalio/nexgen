@@ -10,7 +10,7 @@ fn service_and_operation_wire_names_respect_defaults_and_overrides() {
                 "-I",
                 "tests/fixtures/protobuf",
                 "-I",
-                "advanced/samples/go/protobuf/proto",
+                "samples/go/protobuf/proto",
             ])
             .arg(concat!(
                 "--plugin=protoc-gen-nexgen=",

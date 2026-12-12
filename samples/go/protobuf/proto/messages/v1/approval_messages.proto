@@ -2,7 +2,7 @@ syntax = "proto3";
 
 package messages.v1;
 
-option go_package = "go.temporal.io/sdk/advanced/samples/go/protobuf/messages/v1;messagesv1";
+option go_package = "samples/go/protobuf/messages/v1;messagesv1";
 
 message GetApprovalStatusRequest {
   string approval_id = 1;

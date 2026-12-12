@@ -4,7 +4,7 @@ inputs:
 plugins:
   - local: [go, run, -mod=readonly, google.golang.org/protobuf/cmd/protoc-gen-go]
     out: .
-    opt: module=go.temporal.io/sdk/advanced/samples/go/protobuf
+    opt: module=samples/go/protobuf
   - local: [cargo, run, --quiet, --locked, --bin, protoc-gen-nexgen]
     out: .
     opt: lang=go

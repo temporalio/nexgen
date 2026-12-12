@@ -7,10 +7,10 @@
 package approvalsv1
 
 import (
-	v1 "go.temporal.io/sdk/advanced/samples/go/protobuf/messages/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
+	v1 "samples/go/protobuf/messages/v1"
 	unsafe "unsafe"
 )
 
@@ -27,7 +27,7 @@ const file_approvals_v1_approval_proto_rawDesc = "" +
 	"\n" +
 	"\x1bapprovals/v1/approval.proto\x12\fapprovals.v1\x1a#messages/v1/approval_messages.proto2u\n" +
 	"\x0fApprovalService\x12b\n" +
-	"\x11GetApprovalStatus\x12%.messages.v1.GetApprovalStatusRequest\x1a&.messages.v1.GetApprovalStatusResponseBJZHgo.temporal.io/sdk/advanced/samples/go/protobuf/approvals/v1;approvalsv1b\x06proto3"
+	"\x11GetApprovalStatus\x12%.messages.v1.GetApprovalStatusRequest\x1a&.messages.v1.GetApprovalStatusResponseB.Z,samples/go/protobuf/approvals/v1;approvalsv1b\x06proto3"
 
 var file_approvals_v1_approval_proto_goTypes = []any{
 	(*v1.GetApprovalStatusRequest)(nil),  // 0: messages.v1.GetApprovalStatusRequest

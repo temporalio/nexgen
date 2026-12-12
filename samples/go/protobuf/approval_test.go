@@ -10,12 +10,12 @@ import (
 
 	"github.com/nexus-rpc/sdk-go/nexus"
 	enumspb "go.temporal.io/api/enums/v1"
-	"go.temporal.io/sdk/advanced/samples/go/protobuf/bindings"
-	messagesv1 "go.temporal.io/sdk/advanced/samples/go/protobuf/messages/v1"
 	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/testsuite"
 	"go.temporal.io/sdk/worker"
 	"go.temporal.io/sdk/workflow"
+	"samples/go/protobuf/bindings"
+	messagesv1 "samples/go/protobuf/messages/v1"
 )
 
 const (
