@@ -1,0 +1,14 @@
+package test:operation-varargs-unknown-field@1.0.0;
+
+interface batches {
+  record batch-request {
+    entries: list<string>,
+  }
+
+  /// @nexus.varargs "items"
+  submit-batch: func(request: batch-request);
+}
+
+world system {
+  export batches;
+}

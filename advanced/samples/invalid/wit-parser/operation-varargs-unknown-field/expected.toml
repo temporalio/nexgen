@@ -1,0 +1,6 @@
+[error]
+kind = "invalid-wit-directive"
+contains = [
+  "invalid WIT directive `@nexus.varargs` on interface `batches` operation `SubmitBatch` in `",
+  "`: `items` isn't a field of the request",
+]

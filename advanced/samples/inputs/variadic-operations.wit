@@ -1,0 +1,27 @@
+package example:variadic-operations@1.0.0;
+
+world system {
+  export batches;
+}
+
+/// @nexus.endpoint "batches"
+interface batches {
+  record entry {
+    value: string,
+  }
+
+  record batch-request {
+    label: string,
+    entries: list<entry>,
+  }
+
+  record tags-request {
+    tags: list<string>,
+  }
+
+  /// @nexus.varargs "entries"
+  submit-batch: func(request: batch-request);
+
+  /// @nexus.varargs "tags"
+  submit-tags: func(request: tags-request);
+}

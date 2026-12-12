@@ -33,10 +33,11 @@
 - Test compiler rejections with file-backed fixtures in
   `advanced/samples/invalid/<category>/<case>/`, rather than embedding input
   text in Rust tests. Add the input and an `expected.toml` that asserts the
-  typed error kind and meaningful diagnostic text establishing the intended
-  failure. Prefer a single string in `error.contains` when possible; use
-  multiple fragments when one substring cannot establish the intended failure.
-  See the [fixture guide](advanced/samples/invalid/README.md).
+  typed error kind and as much of the stable diagnostic as possible. Use one
+  `error.contains` entry for each continuous stretch of stable text; split only
+  where text varies, such as a machine-specific path. Do not shorten an
+  assertion just to use one entry. See the
+  [fixture guide](advanced/samples/invalid/README.md).
 - Use the default language set for shared compiler rules. Restrict `languages`
   only when the rejection is target-specific.
 - Descriptors are opt-in: use `descriptors = "temporal"` for the standard
