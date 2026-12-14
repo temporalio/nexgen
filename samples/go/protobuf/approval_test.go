@@ -14,7 +14,7 @@ import (
 	"go.temporal.io/sdk/testsuite"
 	"go.temporal.io/sdk/worker"
 	"go.temporal.io/sdk/workflow"
-	"samples/go/protobuf/bindings"
+	"samples/go/protobuf/approvals/v1/nexus"
 	messagesv1 "samples/go/protobuf/messages/v1"
 )
 
@@ -26,10 +26,10 @@ const (
 var _ nexus.OperationReference[
 	*messagesv1.GetApprovalStatusRequest,
 	*messagesv1.GetApprovalStatusResponse,
-] = bindings.ApprovalService.GetApprovalStatus
+] = approvalsnexus.ApprovalService.GetApprovalStatus
 
 func approvalWorkflow(ctx workflow.Context, id string) (*messagesv1.GetApprovalStatusResponse, error) {
-	service := bindings.ApprovalService
+	service := approvalsnexus.ApprovalService
 	nexusClient := workflow.NewNexusClient(endpoint, service.ServiceName)
 	input := &messagesv1.GetApprovalStatusRequest{ApprovalId: id}
 	var response messagesv1.GetApprovalStatusResponse
@@ -64,9 +64,9 @@ func TestApprovalNexusRoundTrip(t *testing.T) {
 		t.Fatalf("create Nexus endpoint: %v: %s", err, output)
 	}
 
-	service := nexus.NewService(bindings.ApprovalService.ServiceName)
+	service := nexus.NewService(approvalsnexus.ApprovalService.ServiceName)
 	operation := nexus.NewSyncOperation(
-		bindings.ApprovalService.GetApprovalStatus.Name(),
+		approvalsnexus.ApprovalService.GetApprovalStatus.Name(),
 		func(_ context.Context, request *messagesv1.GetApprovalStatusRequest, _ nexus.StartOperationOptions) (*messagesv1.GetApprovalStatusResponse, error) {
 			return &messagesv1.GetApprovalStatusResponse{ApprovalId: request.GetApprovalId(), Revision: revision}, nil
 		},

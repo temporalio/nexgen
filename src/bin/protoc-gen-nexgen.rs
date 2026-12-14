@@ -15,8 +15,6 @@ use prost_types::compiler::{
     code_generator_response::{Feature, File},
 };
 
-const PACKAGE: &str = "bindings";
-
 // Keep proto_file as raw bytes until reflection decodes it. prost-types drops
 // custom options when it decodes FileDescriptorProto into its generated struct.
 #[derive(Message)]
@@ -64,28 +62,43 @@ fn generate(request: PluginRequest) -> Result<Vec<File>, Box<dyn Error>> {
     let mut outputs = Vec::new();
     let mut output_sources = HashMap::new();
     let mut service_names = HashMap::new();
+    let mut packages = HashMap::new();
     for input in &request.file_to_generate {
         let file = pool
             .get_file_by_name(input)
             .ok_or_else(|| format!("missing descriptor for {input}"))?;
+        if file.services().next().is_none() {
+            continue;
+        }
+        let source_path = PathBuf::from(input);
+        if source_path.extension().and_then(|ext| ext.to_str()) != Some("proto") {
+            return Err(format!("expected a .proto filename, got {input}").into());
+        }
+        let output_dir = source_path.with_file_name("nexus");
+        let package = nexgen::generator::go_proto_binding_package(file.package_name());
+        if let Some((previous_package, previous_input)) =
+            packages.insert(output_dir.clone(), (package.clone(), input))
+            && previous_package != package
+        {
+            return Err(format!(
+                "Go directory {} would contain packages {previous_package} ({previous_input}) and {package} ({input})",
+                output_dir.display()
+            ).into());
+        }
         let mut services = Vec::new();
         for service in file.services() {
             let identifier = nexgen::generator::go_field_name(service.name());
             let declaration = format!("{} in {input}", service.full_name());
-            if let Some(previous) = service_names.insert(identifier.clone(), declaration.clone()) {
+            if let Some(previous) = service_names.insert(
+                (output_dir.clone(), identifier.clone()),
+                declaration.clone(),
+            ) {
                 return Err(format!(
                     "Go identifier {identifier} is shared by {previous} and {declaration}"
                 )
                 .into());
             }
             services.push(service_spec(service)?);
-        }
-        if services.is_empty() {
-            continue;
-        }
-        let source_path = PathBuf::from(input);
-        if source_path.extension().and_then(|ext| ext.to_str()) != Some("proto") {
-            return Err(format!("expected a .proto filename, got {input}").into());
         }
         let spec = ApiSpec {
             module_path: Default::default(),
@@ -96,15 +109,14 @@ fn generate(request: PluginRequest) -> Result<Vec<File>, Box<dyn Error>> {
             types: Default::default(),
         };
         let generated =
-            generate_proto_definitions(Language::Go, spec, &descriptors, source_path, PACKAGE)?;
+            generate_proto_definitions(Language::Go, spec, &descriptors, source_path, &package)?;
         for (path, source) in generated.files {
-            let name = format!(
-                "{PACKAGE}/{}",
-                path.iter()
-                    .map(|p| p.to_string_lossy())
-                    .collect::<Vec<_>>()
-                    .join("/")
-            );
+            let name = output_dir
+                .join(path)
+                .iter()
+                .map(|part| part.to_string_lossy())
+                .collect::<Vec<_>>()
+                .join("/");
             if let Some(previous) = output_sources.insert(name.clone(), input) {
                 return Err(format!("output {name} is shared by {previous} and {input}").into());
             }

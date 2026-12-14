@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 pub(crate) mod dotnet;
 pub(crate) mod go;
 pub use go::go_field_name;
+pub use proto::go::go_proto_binding_package;
 pub(crate) mod java;
 pub(crate) mod json_schema;
 pub(crate) mod proto;

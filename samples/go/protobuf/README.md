@@ -11,8 +11,9 @@ go fmt ./...
 
 Buf runs the two plugins in [buf.gen.yaml](buf.gen.yaml). The Go plugin writes
 the message types in `messages/v1/`. The nexgen plugin writes
-`bindings/approval_nexus.pb.go`. Its `ApprovalService.GetApprovalStatus`
-operation reference uses those Go types directly.
+`approvals/v1/nexus/approval.pb.go`. Its
+`approvalsnexus.ApprovalService.GetApprovalStatus` operation reference uses
+those Go types directly.
 
 With both plugin binaries on your PATH, the equivalent protoc command is:
 
@@ -24,10 +25,14 @@ protoc -I proto --go_out=. \
 ```
 
 Build the plugin with `cargo build --bin protoc-gen-nexgen`. For each requested
-file declaring services, the plugin writes one
-`bindings/<proto-stem>_nexus.pb.go` containing all its services and unary RPCs.
-Files containing only messages produce no Nexus binding. By default, the Nexus
-service name is the full protobuf service name (for example,
+file declaring services, the plugin writes one `nexus/<proto-stem>.pb.go`
+beneath the source-relative directory containing all its services and unary
+RPCs. The Go package name is the last non-version component of the protobuf
+package, lowercased, plus `nexus`. For example, `approvals.v1` becomes
+`approvalsnexus`. Version components include `v1`, `v1alpha1`, and `v1beta2`. If
+the protobuf package is empty or contains only versions, the Go package is
+`nexusbindings`. Files containing only messages produce no Nexus binding. By
+default, the Nexus service name is the full protobuf service name (for example,
 `approvals.v1.ApprovalService`), and each operation uses its RPC method name
 (for example, `GetApprovalStatus`). Import `nexus/v1/options.proto` and set
 `(nexus.v1.service).name` or `(nexus.v1.operation).name` to override the

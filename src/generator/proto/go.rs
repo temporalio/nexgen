@@ -26,6 +26,21 @@ use crate::generator::go::{
     split_go_type_decl_name,
 };
 
+/// Go callers qualify bindings with the protobuf domain, even when the source
+/// lives in a version directory or is named service.proto.
+pub fn go_proto_binding_package(proto_package: &str) -> String {
+    static VERSION: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(r"^v[0-9]+(?:(?:alpha|beta)[0-9]+)?$").expect("valid version pattern")
+    });
+    match proto_package
+        .rsplit('.')
+        .find(|part| !part.is_empty() && !VERSION.is_match(part))
+    {
+        Some(domain) => format!("{}nexus", domain.to_ascii_lowercase()),
+        None => "nexusbindings".to_owned(),
+    }
+}
+
 #[derive(Debug, Default)]
 pub(in crate::generator) struct ModelFragments;
 
