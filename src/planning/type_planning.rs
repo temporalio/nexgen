@@ -325,7 +325,8 @@ fn collect_symbol_module_import(
 
 use super::*;
 use crate::spec::{
-    FunctionTypeDescriptorSpec, OperationOutputTransformSpec, OperationPollSpec, ResourceResultSpec,
+    FunctionTypeDescriptorSpec, OperationImplementationSpec, OperationOutputTransformSpec,
+    OperationPollSpec, ResourceResultSpec,
 };
 
 pub(super) struct TypePlanningContext<'a> {
@@ -669,6 +670,15 @@ impl<'a> TypePlanningContext<'a> {
                 resume: poll.resume.clone(),
             }),
             api_omitted: operation.api_omitted.clone(),
+            implementations: operation
+                .implementations
+                .iter()
+                .map(|implementation| OperationImplementationSpec {
+                    function: implementation.function.clone(),
+                    targets: implementation.targets.clone(),
+                    sync: implementation.sync,
+                })
+                .collect(),
             data: PlannedOperationData {
                 output_resource_return: plan_operation_resource_return(
                     &self.spec,
@@ -1938,6 +1948,7 @@ interface alerts {
                     context_propagation_header: LanguageStringSpec::default(),
                     poll: None,
                     api_omitted: BTreeSet::new(),
+                    implementations: Vec::new(),
                     data: (),
                 }],
                 resources: Vec::new(),

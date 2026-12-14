@@ -76,6 +76,21 @@ impl CompilerPass<ResourceBoundFamily, OperationBoundFamily> for OperationBindin
                 let transforms = operation
                     .output_transform()
                     .is_some_and(|transform| transform.transform.value().is_some());
+                // The function wraps or transforms what the hook returns, as it would a Nexus
+                // result. Without either, the Workflow function would return a Nexus handle.
+                let implemented = operation
+                    .implementations
+                    .iter()
+                    .any(|implementation| implementation.function.value().is_some());
+                if implemented && !transforms && output_resource_return.is_none() {
+                    return Err(Error::InvalidOperation {
+                        service: service.name.clone(),
+                        operation: operation.name.clone(),
+                        reason: "has `@nexus.impl`, so it must return a resource or have \
+                                 `@nexus.output-transform`"
+                            .to_string(),
+                    });
+                }
                 operation.data = OperationBoundOperation {
                     direct_return: transforms
                         || output_resource_return.is_some()
