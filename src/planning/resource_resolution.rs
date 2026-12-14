@@ -12,9 +12,9 @@ use crate::error::{Error, Result};
 use crate::nexgen_config::GenerationTarget;
 use crate::spec::{
     ApiSpec, ApiSpecTransform, ExternalTypeSpec, FieldPolicy, IntSpec, JsonModelSpec,
-    OperationSpec, RecordFieldSpec, RecordSpec, ResourceFieldSpec, ResourceMethodSpec,
-    ResourceResultSpec, ResourceSpec, SelectedFamily, SelectedResourceType, SelectedTextSpec,
-    ServiceSpec, Symbol, TypeFamily, TypeSpec,
+    MethodImplementationSpec, OperationSpec, RecordFieldSpec, RecordSpec, ResourceFieldSpec,
+    ResourceMethodSpec, ResourceResultSpec, ResourceSpec, SelectedFamily, SelectedResourceType,
+    SelectedTextSpec, ServiceSpec, Symbol, TextSpec, TypeFamily, TypeSpec,
 };
 use crate::spec::{ApiSpecLeaf, CompilerPass};
 
@@ -130,6 +130,8 @@ pub(crate) struct ResolvedResourceMethodSpec {
     pub(crate) api_omitted: BTreeSet<GenerationTarget>,
     pub(crate) sourced_params: BTreeMap<GenerationTarget, BTreeSet<String>>,
     pub(crate) binding: ResolvedResourceMethodBinding,
+    /// The `@nexus.impl` directives that give a function in the selected language.
+    pub(crate) implementations: Vec<MethodImplementationSpec<SelectedFamily>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -233,11 +235,56 @@ fn resolve_service_resource_methods(
     service: &ServiceSpec<SelectedFamily>,
     descriptors: &DescriptorIndex,
 ) -> Result<Vec<ResolvedResourceSpec>> {
-    service
+    let resources = service
         .resources
         .iter()
         .map(|resource| resolve_resource_methods(spec, service, resource, descriptors))
-        .collect()
+        .collect::<Result<Vec<_>>>()?;
+    check_impl_operation_callers(service, &resources)?;
+    Ok(resources)
+}
+
+/// An impl hook has the shape of its method, so no other method can call its operation.
+fn check_impl_operation_callers(
+    service: &ServiceSpec<SelectedFamily>,
+    resources: &[ResolvedResourceSpec],
+) -> Result<()> {
+    let mut callers = BTreeMap::<&str, Vec<_>>::new();
+    for resource in resources {
+        for method in &resource.methods {
+            if let ResolvedResourceMethodBinding::Operation { operation_name, .. } = &method.binding
+            {
+                callers
+                    .entry(operation_name.as_str())
+                    .or_default()
+                    .push((resource, method));
+            }
+        }
+    }
+    for (operation_name, callers) in callers {
+        let Some((resource, method)) = callers
+            .iter()
+            .find(|(_, method)| !method.implementations.is_empty())
+        else {
+            continue;
+        };
+        if let Some((other_resource, other)) = callers
+            .iter()
+            .find(|(_, other)| !std::ptr::eq(*other, *method))
+        {
+            return Err(Error::InvalidResourceMethod {
+                service: service.name.clone(),
+                resource: resource.name.to_upper_camel_case(),
+                method: method.name.to_string(),
+                reason: format!(
+                    "has `@nexus.impl`, but `{}.{}` binds its operation `{operation_name}` too",
+                    other_resource.name.to_upper_camel_case(),
+                    other.name
+                ),
+            });
+        }
+    }
+    Ok(())
 }
 
 fn resolve_service_resource_returns(
@@ -448,6 +495,13 @@ fn resolve_resource_method(
                 operation_name: operation.name.clone(),
                 request_plan,
             },
+            implementations: resolve_method_implementations(
+                spec,
+                service,
+                resource,
+                method,
+                Some(operation),
+            )?,
         });
     }
 
@@ -503,6 +557,14 @@ fn resolve_resource_method(
         }
     };
 
+    let operation = match &binding {
+        ResolvedResourceMethodBinding::Operation { operation_name, .. } => {
+            service.operation(operation_name)
+        }
+        ResolvedResourceMethodBinding::Stub => None,
+    };
+    let implementations =
+        resolve_method_implementations(spec, service, resource, method, operation)?;
     let (params, sourced_params) = match &binding {
         ResolvedResourceMethodBinding::Operation { request_plan, .. } => (
             bytes_bound_params(spec, &method.params, request_plan),
@@ -519,7 +581,119 @@ fn resolve_resource_method(
         api_omitted: method.api_omitted.clone(),
         sourced_params,
         binding,
+        implementations,
     })
+}
+
+/// Returns the implementations that give a function in the selected language.
+fn resolve_method_implementations(
+    spec: &ApiSpec<SelectedFamily>,
+    service: &ServiceSpec<SelectedFamily>,
+    resource: &ResourceSpec<SelectedFamily>,
+    method: &ResourceMethodSpec<SelectedFamily>,
+    operation: Option<&OperationSpec<SelectedFamily>>,
+) -> Result<Vec<MethodImplementationSpec<SelectedFamily>>> {
+    // A target without the method has nothing to call the hook, so it keeps its Nexus call.
+    let implementations = method
+        .implementations
+        .iter()
+        .filter(|implementation| !implementation.function.is_empty())
+        .filter_map(|implementation| {
+            let targets = implementation
+                .targets
+                .iter()
+                .copied()
+                .filter(|target| !method.api_omitted.contains(target))
+                .collect::<Vec<_>>();
+            (!targets.is_empty()).then(|| MethodImplementationSpec {
+                targets,
+                ..implementation.clone()
+            })
+        })
+        .collect::<Vec<_>>();
+    if implementations.is_empty() {
+        return Ok(implementations);
+    }
+    let refuse = |reason: String| Error::InvalidResourceMethod {
+        service: service.name.clone(),
+        resource: resource.name.to_upper_camel_case(),
+        method: method.name.to_string(),
+        reason,
+    };
+    let Some(operation) = operation else {
+        return Err(refuse(
+            "has `@nexus.impl`, but binds to no operation".to_string(),
+        ));
+    };
+    let output = wit_record_name(operation.output_type());
+    if method.result.is_some() {
+        let generic = operation
+            .output_type()
+            .is_some_and(|output| !spec.type_parameters_through_protos(output).is_empty());
+        return Err(refuse(match output {
+            _ if generic => "has `@nexus.impl`, so remove its WIT result. A generic type \
+                             can't be its `returns`"
+                .to_string(),
+            Some(output) => format!(
+                "has `@nexus.impl`, so remove its WIT result and give the type with \
+                 `returns=\"{output}\"`"
+            ),
+            None => "has `@nexus.impl`, so remove its WIT result".to_string(),
+        }));
+    }
+    // The hook returns the operation output, and its module has no resource classes.
+    for returns in implementations
+        .iter()
+        .filter_map(|implementation| implementation.returns.as_ref())
+    {
+        if matches!(returns.result_type.without_option(), TypeSpec::Resource(_)) {
+            return Err(refuse(
+                "has `@nexus.impl` with a resource in `returns`. Leave `returns` out".to_string(),
+            ));
+        }
+        if !result_type_matches_operation(service, &returns.result_type, operation) {
+            let given = wit_record_name(Some(&returns.result_type))
+                .map_or(String::new(), |given| format!("=\"{given}\""));
+            let expected = output.map_or(String::new(), |output| format!("`{output}`, "));
+            return Err(refuse(format!(
+                "has `@nexus.impl` with `returns{given}`, which must be {expected}the output of \
+                 its operation `{}`, or left out",
+                operation.name
+            )));
+        }
+        // The method has no `output_type` parameter, so a hook couldn't decode the body.
+        if !spec
+            .type_parameters_through_protos(&returns.result_type)
+            .is_empty()
+        {
+            return Err(refuse(
+                "has `@nexus.impl` with a generic type in `returns`, which the hook can't \
+                 decode. Leave `returns` out"
+                    .to_string(),
+            ));
+        }
+    }
+    if operation
+        .poll
+        .as_ref()
+        .is_some_and(|poll| !poll.next.is_empty())
+    {
+        return Err(refuse(format!(
+            "has `@nexus.impl`, but the iterators of its operation `{}` call the operation too",
+            operation.name
+        )));
+    }
+    let workflow = implementations
+        .iter()
+        .any(|implementation| implementation.targets.contains(&GenerationTarget::Workflow));
+    if workflow && !operation.api_omitted.contains(&GenerationTarget::Workflow) {
+        return Err(refuse(format!(
+            "has `@nexus.impl` for Workflow code, but the public Workflow function of its \
+             operation `{}` calls the operation too. Add `@nexus.api-omit` to the operation",
+            operation.name
+        )));
+    }
+    Ok(implementations)
 }
 
 /// Returns the parameters that fill a top-level request field with a `@nexus.source`, for each
@@ -667,10 +841,26 @@ fn resource_method_result_matches_operation(
     method: &ResourceMethodSpec<SelectedFamily>,
     operation: &OperationSpec<SelectedFamily>,
 ) -> bool {
-    let Some(result) = &method.result else {
-        return true;
-    };
-    match result.result_type.without_option() {
+    method
+        .result
+        .as_ref()
+        .is_none_or(|result| result_type_matches_operation(service, &result.result_type, operation))
+}
+
+/// The WIT name of a record type, as `returns` names it.
+fn wit_record_name(type_spec: Option<&TypeSpec<SelectedFamily>>) -> Option<&str> {
+    match type_spec?.without_option() {
+        TypeSpec::Record(record) => record.as_ref().rsplit('.').next(),
+        _ => None,
+    }
+}
+
+fn result_type_matches_operation(
+    service: &ServiceSpec<SelectedFamily>,
+    result_type: &TypeSpec<SelectedFamily>,
+    operation: &OperationSpec<SelectedFamily>,
+) -> bool {
+    match result_type.without_option() {
         TypeSpec::Resource(resource_name) => {
             operation_output_resource_name(service, operation) == Some(resource_name.as_str())
         }

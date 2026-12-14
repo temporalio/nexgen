@@ -13,9 +13,9 @@ use crate::generator::{
 use crate::language::Language;
 use crate::nexgen_config::GenerationTarget;
 use crate::planning::{
-    PlannedFamily, PlannedOperationResourceFieldBinding, PlannedOperationResourceReturn,
-    PlannedProtoType, PlannedProtoTypeInfo, PlannedRecordType, PlannedResource,
-    PlannedResourceField, PlannedResourceHolder, PlannedResourceMethod,
+    PlannedFamily, PlannedMethodImplementation, PlannedOperationResourceFieldBinding,
+    PlannedOperationResourceReturn, PlannedProtoType, PlannedProtoTypeInfo, PlannedRecordType,
+    PlannedResource, PlannedResourceField, PlannedResourceHolder, PlannedResourceMethod,
     PlannedResourceMethodBindingSpec, PlannedResourceMethodResult, PlannedResourceMethodResultKind,
     PlannedSpec, PlannedType, flattened_list_field, message_model_name, operation_input_model,
     operation_output_direct_result,
@@ -1804,16 +1804,23 @@ impl<'a> ApiPlanner<'a> {
                 module_imports.extend(field.imports.module_imports.iter().cloned());
             }
         }
-        if workflow && !bound_operations.is_empty() && service.endpoint.is_some() {
+        // The impl method is the only caller of its operation, and it doesn't call the helper.
+        let operation_functions = bound_operations
+            .iter()
+            .filter(|bound_operation| {
+                operation_implementation(service, bound_operation.operation, target).is_none()
+            })
+            .collect::<Vec<_>>();
+        if workflow && !operation_functions.is_empty() && service.endpoint.is_some() {
             body.push_str("\n\n");
-            for (index, bound_operation) in bound_operations.iter().enumerate() {
+            for (index, bound_operation) in operation_functions.iter().enumerate() {
                 render_operation_functions(
                     &mut body,
                     GenerationTarget::Workflow,
                     service,
                     bound_operation.operation,
                 );
-                if index + 1 != bound_operations.len() {
+                if index + 1 != operation_functions.len() {
                     body.push_str("\n\n");
                 }
             }
@@ -2135,9 +2142,13 @@ impl<'a> ApiPlanner<'a> {
                 .map(|bound_operation| bound_operation.operation),
             PlannedResourceMethodBindingSpec::Stub => None,
         };
+        let implementation = method.implementations.get(&target);
         // A method returns what its operation returns, so an output transform changes its type.
-        let result_annotation = match bound_operation {
-            Some(operation) if operation.output_transform_expr.is_some() => {
+        let result_annotation = match (bound_operation, implementation) {
+            (_, Some(implementation)) => {
+                self.python_resource_result_annotation(implementation.returns.as_ref())
+            }
+            (Some(operation), None) if operation.output_transform_expr.is_some() => {
                 operation_result_annotation(operation)
             }
             _ => self.python_resource_method_result_annotation(method),
@@ -2149,7 +2160,13 @@ impl<'a> ApiPlanner<'a> {
         );
         let param_exprs = self.resource_method_param_exprs(method);
         let optional_params = resource_method_optional_params(method);
-        output.push_str("    async def ");
+        output.push_str(
+            if implementation.is_some_and(|implementation| implementation.sync) {
+                "    def "
+            } else {
+                "    async def "
+            },
+        );
         output.push_str(&resource_method_call_name(method, bound_operations, target));
         output.push_str("(\n");
         self.render_resource_method_params(output, method, client);
@@ -2176,7 +2193,16 @@ impl<'a> ApiPlanner<'a> {
                     self.api_plan,
                     target,
                 );
-                if client {
+                if let Some(implementation) = implementation {
+                    render_resource_method_request(output, &request_expr);
+                    render_resource_method_support_call(
+                        output,
+                        resource,
+                        implementation,
+                        target,
+                        result_annotation == "None",
+                    );
+                } else if client {
                     render_resource_method_request(output, &request_expr);
                     let client = format!(
                         "self.{}",
@@ -2467,7 +2493,14 @@ impl<'a> ApiPlanner<'a> {
     }
 
     fn python_resource_method_result_annotation(&self, method: &PlannedResourceMethod) -> String {
-        let Some(result) = &method.result else {
+        self.python_resource_result_annotation(method.result.as_ref())
+    }
+
+    fn python_resource_result_annotation(
+        &self,
+        result: Option<&PlannedResourceMethodResult>,
+    ) -> String {
+        let Some(result) = result else {
             return "None".to_string();
         };
         let annotation = match &result.kind {
@@ -6776,6 +6809,94 @@ fn render_empty_package_init() -> String {
     output
 }
 
+/// The `@nexus.impl` of the one method that binds the operation in `target`.
+fn operation_implementation<'a>(
+    service: &'a RenderedService<'_>,
+    operation: &RenderedOperation<'_>,
+    target: GenerationTarget,
+) -> Option<&'a PlannedMethodImplementation> {
+    service
+        .resources
+        .iter()
+        .flat_map(|resource| &resource.methods)
+        .find_map(|method| match &method.binding {
+            PlannedResourceMethodBindingSpec::Operation { operation_name, .. }
+                if operation_name == operation.name =>
+            {
+                method.implementations.get(&target)
+            }
+            _ => None,
+        })
+}
+
+/// An impl hook takes the request and returns what the impl returns, with no Nexus handle.
+fn render_system_nexus_impl_hook_signature(
+    output: &mut String,
+    operation: &RenderedOperation<'_>,
+    implementation: &PlannedMethodImplementation,
+    target: GenerationTarget,
+) {
+    output.push_str(if implementation.sync {
+        "\n    def start_"
+    } else {
+        "\n    async def start_"
+    });
+    output.push_str(&operation.attr_name);
+    output.push_str("(\n        self,\n        request: ");
+    output.push_str(&system_nexus_input_type_expr(operation));
+    output.push_str(",\n");
+    if target == GenerationTarget::Client {
+        output.push_str("        *,\n");
+        for (name, annotation) in PYTHON_RPC_OPTIONS {
+            output.push_str("        ");
+            output.push_str(name);
+            output.push_str(": ");
+            output.push_str(annotation);
+            output.push_str(",\n");
+        }
+    }
+    output.push_str("    ) -> ");
+    // Resolution leaves only the operation output in `returns`.
+    if implementation.returns.is_some() {
+        output.push_str(&system_nexus_type_expr(&operation.descriptor_output_ref));
+    } else {
+        output.push_str("None");
+    }
+    output.push_str(":\n");
+}
+
+/// The terminal hook is abstract, because the SDK implements the operation.
+fn render_system_nexus_impl_hooks(
+    output: &mut String,
+    operation: &RenderedOperation<'_>,
+    implementation: &PlannedMethodImplementation,
+    target: GenerationTarget,
+    terminal: bool,
+) {
+    if terminal {
+        output.push_str("\n    @abc.abstractmethod");
+    }
+    render_system_nexus_impl_hook_signature(output, operation, implementation, target);
+    if terminal {
+        output.push_str("        ...\n");
+        return;
+    }
+    output.push_str("        \"\"\"Intercept the ");
+    output.push_str(operation.name);
+    output.push_str(" operation.\"\"\"\n");
+    output.push_str(if implementation.sync {
+        "        return self._next_system_nexus_interceptor().start_"
+    } else {
+        "        return await self._next_system_nexus_interceptor().start_"
+    });
+    output.push_str(&operation.attr_name);
+    output.push_str(if target == GenerationTarget::Client {
+        "(\n            request, rpc_metadata=rpc_metadata, rpc_timeout=rpc_timeout\n        )\n"
+    } else {
+        "(request)\n"
+    });
+}
+
 /// Client hooks preserve the SDK's input envelope and handle contract. The
 /// terminal bypasses generic Nexus interception without rebuilding the input.
 fn render_system_nexus_client_interceptor(services: &[RenderedService<'_>]) -> String {
@@ -6788,11 +6909,34 @@ fn render_system_nexus_client_interceptor(services: &[RenderedService<'_>]) -> S
                 .map(move |operation| (service, operation))
         })
         .collect::<Vec<_>>();
+    let client = GenerationTarget::Client;
     let mut output = String::new();
     render_generated_file_header(&mut output);
-    output.push_str("\n\nimport abc\nimport typing\n\nfrom .. import models\n\nif typing.TYPE_CHECKING:\n    from temporalio.client import NexusOperationHandle, StartNexusOperationInput\n\n\n__all__ = [\n    \"_start_system_nexus_operation\",\n    \"_SystemNexusClientOutboundInterceptorBase\",\n    \"_SystemNexusClientOutboundInterceptorTerminal\",\n]\n\n\n_InputT = typing.TypeVar(\"_InputT\")\n_OutputT = typing.TypeVar(\"_OutputT\")\n\n\n");
+    output.push_str(
+        "\n\nimport abc\nimport typing\n\nfrom .. import models\n\nif typing.TYPE_CHECKING:\n",
+    );
+    // Ruff refuses an unused import, so only a module with an impl hook imports these.
+    if operations
+        .iter()
+        .any(|(service, operation)| operation_implementation(service, operation, client).is_some())
+    {
+        output.push_str("    import collections.abc\n    import datetime\n\n");
+    }
+    output.push_str(
+        "    from temporalio.client import NexusOperationHandle, StartNexusOperationInput\n\n\n\
+         __all__ = [\n\
+         \x20   \"_start_system_nexus_operation\",\n\
+         \x20   \"_SystemNexusClientOutboundInterceptorBase\",\n\
+         \x20   \"_SystemNexusClientOutboundInterceptorTerminal\",\n\
+         ]\n\n\n\
+         _InputT = typing.TypeVar(\"_InputT\")\n\
+         _OutputT = typing.TypeVar(\"_OutputT\")\n\n\n",
+    );
     output.push_str("async def _start_system_nexus_operation(\n    interceptor: _SystemNexusClientOutboundInterceptorBase,\n    input: StartNexusOperationInput[_InputT, _OutputT],\n) -> NexusOperationHandle[_OutputT]:\n");
     for (service, operation) in &operations {
+        if operation_implementation(service, operation, client).is_some() {
+            continue;
+        }
         output.push_str("    if input.service == ");
         output.push_str(&python_string_literal(service.wire_name));
         output.push_str(" and input.operation == ");
@@ -6808,7 +6952,11 @@ fn render_system_nexus_client_interceptor(services: &[RenderedService<'_>]) -> S
     );
     output.push_str("\n\nclass _SystemNexusClientOutboundInterceptorBase(abc.ABC):\n");
     output.push_str("    @abc.abstractmethod\n    def _next_system_nexus_interceptor(\n        self,\n    ) -> _SystemNexusClientOutboundInterceptorBase:\n        ...\n");
-    for (_, operation) in &operations {
+    for (service, operation) in &operations {
+        if let Some(implementation) = operation_implementation(service, operation, client) {
+            render_system_nexus_impl_hooks(&mut output, operation, implementation, client, false);
+            continue;
+        }
         render_system_nexus_client_hook_signature(&mut output, operation);
         output.push_str("        \"\"\"Intercept the ");
         output.push_str(operation.name);
@@ -6819,7 +6967,11 @@ fn render_system_nexus_client_interceptor(services: &[RenderedService<'_>]) -> S
     }
     output.push_str("\n\nclass _SystemNexusClientOutboundInterceptorTerminal(abc.ABC):\n");
     output.push_str("    @abc.abstractmethod\n    async def _start_system_nexus_operation(\n        self,\n        input: StartNexusOperationInput[_InputT, _OutputT],\n    ) -> NexusOperationHandle[_OutputT]:\n        \"\"\"Start directly, without entering generic Nexus interception.\"\"\"\n        ...\n");
-    for (_, operation) in &operations {
+    for (service, operation) in &operations {
+        if let Some(implementation) = operation_implementation(service, operation, client) {
+            render_system_nexus_impl_hooks(&mut output, operation, implementation, client, true);
+            continue;
+        }
         render_system_nexus_client_hook_signature(&mut output, operation);
         output.push_str("        return await self._start_system_nexus_operation(input)\n");
     }
@@ -6875,7 +7027,11 @@ fn render_system_nexus_interceptor(services: &[RenderedService<'_>]) -> String {
         "async def _start_system_nexus_operation(\n    interceptor: _SystemNexusWorkflowOutboundInterceptorBase,\n    input: StartNexusOperationInput[_InputT, _OutputT],\n) -> temporalio.workflow.NexusOperationHandle[_OutputT]:\n",
     );
     // An interceptor gets every type argument of a generic model, so its refs use `typing.Any`.
+    // An impl operation has no Nexus call to dispatch.
     for (service, operation) in &operations {
+        if operation_implementation(service, operation, GenerationTarget::Workflow).is_some() {
+            continue;
+        }
         let output_type = system_nexus_type_expr(&operation.descriptor_output_ref);
         output.push_str("    if input.service == ");
         output.push_str(&python_string_literal(service.wire_name));
@@ -6899,7 +7055,19 @@ fn render_system_nexus_interceptor(services: &[RenderedService<'_>]) -> String {
 
     output.push_str("\n\nclass _SystemNexusWorkflowOutboundInterceptorBase(abc.ABC):\n");
     output.push_str("    @abc.abstractmethod\n    def _next_system_nexus_interceptor(\n        self,\n    ) -> _SystemNexusWorkflowOutboundInterceptorBase:\n        ...\n");
-    for (_service, operation) in &operations {
+    for (service, operation) in &operations {
+        if let Some(implementation) =
+            operation_implementation(service, operation, GenerationTarget::Workflow)
+        {
+            render_system_nexus_impl_hooks(
+                &mut output,
+                operation,
+                implementation,
+                GenerationTarget::Workflow,
+                false,
+            );
+            continue;
+        }
         let output_type = system_nexus_type_expr(&operation.descriptor_output_ref);
         let generic_output = system_nexus_generic_output(operation);
         output.push_str("\n    async def start_");
@@ -6925,6 +7093,18 @@ fn render_system_nexus_interceptor(services: &[RenderedService<'_>]) -> String {
     output.push_str("\n\nclass _SystemNexusWorkflowOutboundInterceptorTerminal(abc.ABC):\n");
     output.push_str("    @abc.abstractmethod\n    async def _schedule_system_nexus_operation(\n        self,\n        input: StartNexusOperationInput[_InputT, _OutputT],\n    ) -> temporalio.workflow.NexusOperationHandle[_OutputT]:\n        ...\n");
     for (service, operation) in operations {
+        if let Some(implementation) =
+            operation_implementation(service, operation, GenerationTarget::Workflow)
+        {
+            render_system_nexus_impl_hooks(
+                &mut output,
+                operation,
+                implementation,
+                GenerationTarget::Workflow,
+                true,
+            );
+            continue;
+        }
         let output_type = system_nexus_type_expr(&operation.descriptor_output_ref);
         output.push_str("\n    async def start_");
         output.push_str(&operation.attr_name);
@@ -8744,6 +8924,35 @@ fn render_resource_method_request(output: &mut String, request_expr: &str) {
     output.push_str("        request = ");
     output.push_str(request_expr);
     output.push('\n');
+}
+
+/// A client support function takes the handle's Nexus client to reach the client interceptors.
+/// A Workflow one finds the Workflow runtime itself.
+fn render_resource_method_support_call(
+    output: &mut String,
+    resource: &PlannedResource,
+    implementation: &PlannedMethodImplementation,
+    target: GenerationTarget,
+    returns_none: bool,
+) {
+    output.push_str(match (returns_none, implementation.sync) {
+        (true, true) => "        ",
+        (true, false) => "        await ",
+        (false, true) => "        return ",
+        (false, false) => "        return await ",
+    });
+    output.push_str("_support.");
+    output.push_str(&implementation.function);
+    match target {
+        GenerationTarget::Workflow => output.push_str("(request)\n"),
+        GenerationTarget::Client => {
+            output.push_str("(\n            self.");
+            output.push_str(&resource_client_identifier(resource, "_nexus_client"));
+            output.push_str(",\n            request,\n");
+            output.push_str("            rpc_metadata=rpc_metadata,\n");
+            output.push_str("            rpc_timeout=rpc_timeout,\n        )\n");
+        }
+    }
 }
 
 fn render_resource_nexus_start_operation(

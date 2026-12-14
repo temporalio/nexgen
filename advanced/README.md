@@ -105,8 +105,8 @@ authored helpers.
   Review-only generated snapshots live under `sdk/generated/` and are refreshed
   by `cargo build-examples --format wit workflow-service`.
 - [`stream-service`](sdk/stream-service.wit): the SDK-native Stream service,
-  regenerated and exercised in the Python SDK. Review-only Python, .NET, and
-  TypeScript snapshots are configured in `sdk/examples.toml` and refreshed by
+  regenerated and exercised in the Python SDK. Its review-only Python snapshot
+  is configured in `sdk/examples.toml` and refreshed by
   `cargo build-examples --format wit stream-service`.
 - [`proto-backed-showcase`](samples/inputs/proto-backed-showcase.wit): a
   proto-backed type roundtrip example for focused native/proto conversion

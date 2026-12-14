@@ -2939,7 +2939,8 @@ fn build_resource(
             FunctionKind::Method(id) | FunctionKind::AsyncMethod(id) if id == resource_id
         )
     }) {
-        let (method, closes) = build_resource_method(resolve, function, path, &context, language)?;
+        let (method, closes) =
+            build_resource_method(resolve, interface, function, path, &context, language)?;
         if closes {
             if close.is_some() {
                 return Err(Error::InvalidWitDirective {
@@ -2982,6 +2983,7 @@ fn build_resource(
 /// The flag says whether this method carries `@nexus.close`. The resource records which one.
 fn build_resource_method(
     resolve: &Resolve,
+    interface: &Interface,
     function: &Function,
     path: &Path,
     resource_context: &str,
@@ -3022,6 +3024,8 @@ fn build_resource_method(
     let close = build_resource_method_close(&params, &directives, path, &context)?;
     let varargs = build_resource_method_varargs(&params, &directives, path, &context)?;
     let api_omitted = build_resource_method_api_omit(&directives, path, &context)?;
+    let implementations =
+        build_resource_method_impls(resolve, interface, &directives, path, &context, language)?;
 
     let method = ResourceMethodSpec {
         name: method_name,
@@ -3033,8 +3037,77 @@ fn build_resource_method(
         operation_name: build_resource_method_operation_name(&directives, path, &context)?,
         varargs,
         api_omitted,
+        implementations,
     };
     Ok((method, close))
+}
+
+/// One directive per target, so each support function takes only what its target has.
+/// `returns` is a WIT type name, so each generator maps it with no import.
+fn build_resource_method_impls(
+    resolve: &Resolve,
+    interface: &Interface,
+    directives: &[Directive],
+    path: &Path,
+    context: &str,
+    language: Language,
+) -> Result<Vec<MethodImplementationSpec>> {
+    let invalid = |reason: String| Error::InvalidWitDirective {
+        path: path.to_path_buf(),
+        context: context.to_string(),
+        directive: "@nexus.impl".to_string(),
+        reason,
+    };
+    directives
+        .iter()
+        .filter(|directive| directive.name() == "impl")
+        .map(|directive| {
+            let function = directive_language_string(directive);
+            if function.is_empty() {
+                return Err(invalid(
+                    "needs a support function, such as `python=\"append_records\"`".to_string(),
+                ));
+            }
+            if let Some(helper) = function
+                .by_language
+                .values()
+                .find(|helper| !is_valid_support_helper_path(helper))
+            {
+                return Err(invalid(format!("invalid support function `{helper}`")));
+            }
+            let sync = directive
+                .value("sync")
+                .map(parse_bool)
+                .transpose()
+                .map_err(invalid)?
+                .unwrap_or(false);
+            let returns = directive
+                .value("returns")
+                .map(|name| {
+                    let type_id = interface.types.get(name).ok_or_else(|| {
+                        invalid(format!(
+                            "returns `{name}`, which the interface doesn't declare"
+                        ))
+                    })?;
+                    build_resource_result(resolve, &Type::Id(*type_id), path, context, language)
+                })
+                .transpose()?;
+            let targets = build_origin_targets(directive, path, context, "impl")?;
+            if targets.len() != 1 {
+                return Err(invalid(
+                    "needs one target, `targets=\"workflow\"` or `targets=\"client\"`, because \
+                     the Workflow and the client function take different arguments"
+                        .to_string(),
+                ));
+            }
+            Ok(MethodImplementationSpec {
+                function,
+                targets,
+                sync,
+                returns,
+            })
+        })
+        .collect()
 }
 
 /// A method that no target keeps has no use, so the directive must leave one target its method.

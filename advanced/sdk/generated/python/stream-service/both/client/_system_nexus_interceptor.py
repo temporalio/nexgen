@@ -9,6 +9,9 @@ import typing
 from .. import models
 
 if typing.TYPE_CHECKING:
+    import collections.abc
+    import datetime
+
     from temporalio.client import NexusOperationHandle, StartNexusOperationInput
 
 
@@ -36,19 +39,6 @@ async def _start_system_nexus_operation(
             await interceptor.start_create_stream(
                 typing.cast(
                     "StartNexusOperationInput[models.CreateStreamRequest[typing.Any], models.CreateStreamResult[typing.Any]]",
-                    input,
-                ),
-            ),
-        )
-    if (
-        input.service == "temporal.api.streamservice.v1.StreamService"
-        and input.operation == "AppendRecords"
-    ):
-        return typing.cast(
-            "NexusOperationHandle[_OutputT]",
-            await interceptor.start_append_records(
-                typing.cast(
-                    "StartNexusOperationInput[models.AppendRecordsRequest[typing.Any], models.AppendRecordsResponse]",
                     input,
                 ),
             ),
@@ -100,14 +90,17 @@ class _SystemNexusClientOutboundInterceptorBase(abc.ABC):
         """Intercept the CreateStream operation."""
         return await self._next_system_nexus_interceptor().start_create_stream(input)
 
-    async def start_append_records(
+    def start_append_records(
         self,
-        input: StartNexusOperationInput[
-            models.AppendRecordsRequest[typing.Any], models.AppendRecordsResponse
-        ],
-    ) -> NexusOperationHandle[models.AppendRecordsResponse]:
+        request: models.AppendRecordsRequest[typing.Any],
+        *,
+        rpc_metadata: collections.abc.Mapping[str, str | bytes] | None,
+        rpc_timeout: datetime.timedelta | None,
+    ) -> None:
         """Intercept the AppendRecords operation."""
-        return await self._next_system_nexus_interceptor().start_append_records(input)
+        return self._next_system_nexus_interceptor().start_append_records(
+            request, rpc_metadata=rpc_metadata, rpc_timeout=rpc_timeout
+        )
 
     async def start_read_records(
         self,
@@ -147,13 +140,14 @@ class _SystemNexusClientOutboundInterceptorTerminal(abc.ABC):
     ) -> NexusOperationHandle[models.CreateStreamResult[typing.Any]]:
         return await self._start_system_nexus_operation(input)
 
-    async def start_append_records(
+    @abc.abstractmethod
+    def start_append_records(
         self,
-        input: StartNexusOperationInput[
-            models.AppendRecordsRequest[typing.Any], models.AppendRecordsResponse
-        ],
-    ) -> NexusOperationHandle[models.AppendRecordsResponse]:
-        return await self._start_system_nexus_operation(input)
+        request: models.AppendRecordsRequest[typing.Any],
+        *,
+        rpc_metadata: collections.abc.Mapping[str, str | bytes] | None,
+        rpc_timeout: datetime.timedelta | None,
+    ) -> None: ...
 
     async def start_read_records(
         self,

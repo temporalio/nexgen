@@ -3,8 +3,7 @@
 `workflow-service.wit` and `stream-service.wit` are SDK-native fixtures. Do not
 make them independently executable as samples. Validate their generated APIs and
 behavior inside the actual SDKs. Workflow-service tests run in all five SDKs;
-stream runtime tests run only in Python. .NET and TypeScript also have stream
-review snapshots.
+stream runtime tests and the stream review snapshot are Python only.
 
 Run these opt-in stages from the nexgen repository root. They are not included
 in bare `cargo validate` and download SDK dependencies. Install the relevant
@@ -58,9 +57,9 @@ review artifacts, not standalone projects: they are neither compiled nor
 executed here, and are never copied into SDK checkouts. The SDK stages
 independently regenerate and test bindings against real SDK internals.
 
-The stream snapshot has a `both/` child for Python's workflow and client APIs
-and a `workflow/` child for .NET and TypeScript. Adding a fixture or changing
-its language coverage requires updating `examples.toml`, not the Rust builder.
+The stream snapshot has a `both/` child for Python's workflow and client APIs.
+Adding a fixture or changing its language coverage requires updating
+`examples.toml`, not the Rust builder.
 
 ## Ownership
 

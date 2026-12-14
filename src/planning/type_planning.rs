@@ -867,6 +867,26 @@ impl<'a> TypePlanningContext<'a> {
                     api_omitted: method.api_omitted.clone(),
                     sourced_params: method.sourced_params.clone(),
                     binding,
+                    implementations: method
+                        .implementations
+                        .iter()
+                        .filter_map(|implementation| {
+                            let planned = PlannedMethodImplementation {
+                                function: implementation.function.value()?.to_string(),
+                                sync: implementation.sync,
+                                returns: implementation.returns.as_ref().map(|returns| {
+                                    self.planned_resource_method_result(service, returns)
+                                }),
+                            };
+                            Some(
+                                implementation
+                                    .targets
+                                    .iter()
+                                    .map(move |target| (*target, planned.clone())),
+                            )
+                        })
+                        .flatten()
+                        .collect(),
                 })
             })
             .collect::<Result<Vec<_>>>()?;

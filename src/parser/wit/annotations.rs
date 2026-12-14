@@ -470,6 +470,18 @@ const CATALOG: &[Annotation] = {
             system_nexus: false,
             conflicts: &[],
         },
+        Annotation {
+            name: "impl",
+            sites: &[Method],
+            keys: &["targets", "sync", "returns"],
+            language_keys: &[""],
+            repeatable: true,
+            // Only Python has the SDK support functions. Other generators ignore the directive.
+            languages: Some(&[Language::Python]),
+            system_nexus: true,
+            // A target has one support function.
+            conflicts: &[Conflict::new("impl", &[Method], SameTarget)],
+        },
     ]
 };
 
