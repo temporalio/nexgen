@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 import typing
-import temporalio.nexus.system
-import temporalio.workflow
 
 from ...models import (
     CreateStreamRequest,
@@ -13,6 +11,7 @@ from ...models import (
     StreamRef,
 )
 from .._resources import Stream
+import temporalio.nexus.system._support as _support
 
 
 BodyT = typing.TypeVar("BodyT")
@@ -22,16 +21,9 @@ async def _create_stream(
     request: CreateStreamRequest[BodyT],
     body_type: type[BodyT],
 ) -> Stream[BodyT]:
-    nexus_client = temporalio.workflow.create_nexus_client(
-        service="temporal.api.streamservice.v1.StreamService",
-        endpoint=temporalio.nexus.system.TEMPORAL_SYSTEM_ENDPOINT,
+    result = await _support.workflow_create_stream(
+        request, CreateStreamResult[body_type]
     )
-    handle = await nexus_client.start_operation(
-        operation="CreateStream",
-        input=request,
-        output_type=CreateStreamResult[body_type],
-    )
-    result = await handle
     if result.stream_ref is None:
         raise RuntimeError("CreateStream answered without `stream_ref`")
     return Stream[body_type](

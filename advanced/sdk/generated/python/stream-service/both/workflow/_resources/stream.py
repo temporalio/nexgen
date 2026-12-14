@@ -4,9 +4,7 @@ from __future__ import annotations
 
 import collections.abc
 import typing
-import temporalio.nexus.system
 import datetime
-import temporalio.workflow
 
 from ...models import (
     AppendRecord,
@@ -89,8 +87,9 @@ class Stream(typing.Generic[BodyT]):
             max_bytes=max_bytes,
             wait=wait,
         )
-        handle = await _read_records(request, self.body_type)
-        return await handle
+        return await _support.workflow_read_records(
+            request, ReadRecordsResponse[self.body_type]
+        )
 
     async def read_pages(
         self,
@@ -120,8 +119,9 @@ class Stream(typing.Generic[BodyT]):
             wait=wait,
         )
         while True:
-            handle = await _read_records(request, self.body_type)
-            response = await handle
+            response = await _support.workflow_read_records(
+                request, ReadRecordsResponse[self.body_type]
+            )
             next_request = _support.next_read_request(request, response)
             yield response
             if next_request is None:
@@ -178,8 +178,7 @@ class Stream(typing.Generic[BodyT]):
         request = DescribeStreamRequest(
             stream_ref=self.stream_ref,
         )
-        handle = await _describe_stream(request)
-        return await handle
+        return await _support.workflow_describe_stream(request)
 
 
 @typing.overload
@@ -218,33 +217,4 @@ def get_stream(
     return Stream[body_type](
         stream_ref=stream_ref,
         created=created,
-    )
-
-
-async def _read_records(
-    request: ReadRecordsRequest[BodyT],
-    body_type: type[BodyT],
-) -> temporalio.workflow.NexusOperationHandle[ReadRecordsResponse[BodyT],]:
-    nexus_client = temporalio.workflow.create_nexus_client(
-        service="temporal.api.streamservice.v1.StreamService",
-        endpoint=temporalio.nexus.system.TEMPORAL_SYSTEM_ENDPOINT,
-    )
-    return await nexus_client.start_operation(
-        operation="ReadRecords",
-        input=request,
-        output_type=ReadRecordsResponse[body_type],
-    )
-
-
-async def _describe_stream(
-    request: DescribeStreamRequest[BodyT],
-) -> temporalio.workflow.NexusOperationHandle[DescribeStreamResponse,]:
-    nexus_client = temporalio.workflow.create_nexus_client(
-        service="temporal.api.streamservice.v1.StreamService",
-        endpoint=temporalio.nexus.system.TEMPORAL_SYSTEM_ENDPOINT,
-    )
-    return await nexus_client.start_operation(
-        operation="DescribeStream",
-        input=request,
-        output_type=DescribeStreamResponse,
     )

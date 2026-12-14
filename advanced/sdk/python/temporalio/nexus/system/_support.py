@@ -20,6 +20,10 @@ if typing.TYPE_CHECKING:
     import temporalio.client
     from temporalio.nexus.system.stream_service.models import (
         AppendRecordsRequest,
+        CreateStreamRequest,
+        CreateStreamResult,
+        DescribeStreamRequest,
+        DescribeStreamResponse,
         FlushStreamRequest,
         FlushStreamResponse,
         Producer,
@@ -214,6 +218,35 @@ async def workflow_flush_stream(
     return await outbound.start_flush_stream(request)
 
 
+async def workflow_create_stream(
+    request: "CreateStreamRequest[typing.Any]",
+    output_type: "type[CreateStreamResult[typing.Any]]",
+) -> "CreateStreamResult[typing.Any]":
+    from temporalio.workflow import _Runtime
+
+    outbound = _Runtime.current().workflow_outbound_interceptor()
+    return await outbound.start_create_stream(request, output_type)
+
+
+async def workflow_read_records(
+    request: "ReadRecordsRequest[typing.Any]",
+    output_type: "type[ReadRecordsResponse[typing.Any]]",
+) -> "ReadRecordsResponse[typing.Any]":
+    from temporalio.workflow import _Runtime
+
+    outbound = _Runtime.current().workflow_outbound_interceptor()
+    return await outbound.start_read_records(request, output_type)
+
+
+async def workflow_describe_stream(
+    request: "DescribeStreamRequest[typing.Any]",
+) -> "DescribeStreamResponse":
+    from temporalio.workflow import _Runtime
+
+    outbound = _Runtime.current().workflow_outbound_interceptor()
+    return await outbound.start_describe_stream(request)
+
+
 def client_append_records(
     nexus_client: "temporalio.client.NexusClient[typing.Any]",
     request: "AppendRecordsRequest[typing.Any]",
@@ -234,6 +267,47 @@ async def client_flush_stream(
     rpc_timeout: timedelta | None,
 ) -> "FlushStreamResponse":
     return await _client_of(nexus_client)._impl.start_flush_stream(
+        request, rpc_metadata=rpc_metadata, rpc_timeout=rpc_timeout
+    )
+
+
+async def client_create_stream(
+    nexus_client: "temporalio.client.NexusClient[typing.Any]",
+    request: "CreateStreamRequest[typing.Any]",
+    output_type: "type[CreateStreamResult[typing.Any]]",
+    *,
+    rpc_metadata: collections.abc.Mapping[str, str | bytes] | None,
+    rpc_timeout: timedelta | None,
+) -> "CreateStreamResult[typing.Any]":
+    from temporalio.client._stream_store import _create_call
+
+    with _create_call():
+        return await _client_of(nexus_client)._impl.start_create_stream(
+            request, output_type, rpc_metadata=rpc_metadata, rpc_timeout=rpc_timeout
+        )
+
+
+async def client_read_records(
+    nexus_client: "temporalio.client.NexusClient[typing.Any]",
+    request: "ReadRecordsRequest[typing.Any]",
+    output_type: "type[ReadRecordsResponse[typing.Any]]",
+    *,
+    rpc_metadata: collections.abc.Mapping[str, str | bytes] | None,
+    rpc_timeout: timedelta | None,
+) -> "ReadRecordsResponse[typing.Any]":
+    return await _client_of(nexus_client)._impl.start_read_records(
+        request, output_type, rpc_metadata=rpc_metadata, rpc_timeout=rpc_timeout
+    )
+
+
+async def client_describe_stream(
+    nexus_client: "temporalio.client.NexusClient[typing.Any]",
+    request: "DescribeStreamRequest[typing.Any]",
+    *,
+    rpc_metadata: collections.abc.Mapping[str, str | bytes] | None,
+    rpc_timeout: timedelta | None,
+) -> "DescribeStreamResponse":
+    return await _client_of(nexus_client)._impl.start_describe_stream(
         request, rpc_metadata=rpc_metadata, rpc_timeout=rpc_timeout
     )
 

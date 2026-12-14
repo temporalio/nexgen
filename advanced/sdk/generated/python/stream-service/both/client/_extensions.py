@@ -5,7 +5,6 @@ from __future__ import annotations
 import collections.abc
 import typing
 import temporalio.nexus.system
-import uuid as _uuid
 import abc
 import datetime
 
@@ -20,6 +19,7 @@ from ..models import (
     StreamRef,
 )
 from ._resources.stream import Stream
+import temporalio.nexus.system._support as _support
 
 
 _NexusServiceT = typing.TypeVar("_NexusServiceT")
@@ -98,15 +98,13 @@ class StreamServiceClientExtension(abc.ABC):
             service=StreamService,
             endpoint=temporalio.nexus.system.TEMPORAL_SYSTEM_ENDPOINT,
         )
-        handle = await nexus_client.start_operation(
-            operation="CreateStream",
-            arg=request,
-            id=f"{_uuid.uuid4()}",
-            result_type=CreateStreamResult[body_type],
-            rpc_metadata=rpc_metadata or {},
+        result = await _support.client_create_stream(
+            nexus_client,
+            request,
+            CreateStreamResult[body_type],
+            rpc_metadata=rpc_metadata,
             rpc_timeout=rpc_timeout,
         )
-        result = await handle.result()
         if result.stream_ref is None:
             raise RuntimeError("CreateStream answered without `stream_ref`")
         resource = Stream[body_type](
