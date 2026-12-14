@@ -101,6 +101,13 @@ class _SystemNexusWorkflowOutboundInterceptorBase(abc.ABC):
         """Intercept the AppendRecords operation."""
         return self._next_system_nexus_interceptor().start_append_records(request)
 
+    async def start_flush_stream(
+        self,
+        request: models.FlushStreamRequest[typing.Any],
+    ) -> models.FlushStreamResponse:
+        """Intercept the FlushStream operation."""
+        return await self._next_system_nexus_interceptor().start_flush_stream(request)
+
     async def start_read_records(
         self,
         request: models.ReadRecordsRequest[typing.Any],
@@ -166,6 +173,12 @@ class _SystemNexusWorkflowOutboundInterceptorTerminal(abc.ABC):
         self,
         request: models.AppendRecordsRequest[typing.Any],
     ) -> None: ...
+
+    @abc.abstractmethod
+    async def start_flush_stream(
+        self,
+        request: models.FlushStreamRequest[typing.Any],
+    ) -> models.FlushStreamResponse: ...
 
     async def start_read_records(
         self,

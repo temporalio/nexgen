@@ -1096,7 +1096,7 @@ interface stream-service {
   /// @nexus.proto "temporal.api.sdk.v1.ReadRecordsRequest"
   record read-records-request {
     /// @nexus.omit
-    ref: placeholder,
+    stream-ref: placeholder,
     /// @nexus.omit
     after-offset: placeholder,
     max-records: option<s32>,

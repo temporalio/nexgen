@@ -102,6 +102,18 @@ class _SystemNexusClientOutboundInterceptorBase(abc.ABC):
             request, rpc_metadata=rpc_metadata, rpc_timeout=rpc_timeout
         )
 
+    async def start_flush_stream(
+        self,
+        request: models.FlushStreamRequest[typing.Any],
+        *,
+        rpc_metadata: collections.abc.Mapping[str, str | bytes] | None,
+        rpc_timeout: datetime.timedelta | None,
+    ) -> models.FlushStreamResponse:
+        """Intercept the FlushStream operation."""
+        return await self._next_system_nexus_interceptor().start_flush_stream(
+            request, rpc_metadata=rpc_metadata, rpc_timeout=rpc_timeout
+        )
+
     async def start_read_records(
         self,
         input: StartNexusOperationInput[
@@ -148,6 +160,15 @@ class _SystemNexusClientOutboundInterceptorTerminal(abc.ABC):
         rpc_metadata: collections.abc.Mapping[str, str | bytes] | None,
         rpc_timeout: datetime.timedelta | None,
     ) -> None: ...
+
+    @abc.abstractmethod
+    async def start_flush_stream(
+        self,
+        request: models.FlushStreamRequest[typing.Any],
+        *,
+        rpc_metadata: collections.abc.Mapping[str, str | bytes] | None,
+        rpc_timeout: datetime.timedelta | None,
+    ) -> models.FlushStreamResponse: ...
 
     async def start_read_records(
         self,
