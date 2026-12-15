@@ -282,38 +282,12 @@ fn generate_api(
         }
     }
     if crate::nexgen_config::current().system_nexus {
-        let mut roots = BTreeSet::new();
-        for leaf in &leaves {
-            for service in &leaf.spec.services {
-                for operation in &service.operations {
-                    for ty in [operation.input.as_ref(), operation.output.as_ref()]
-                        .into_iter()
-                        .flatten()
-                    {
-                        match ty.without_option() {
-                            TypeSpec::Record(record) => {
-                                if let Some(info) = leaf
-                                    .spec
-                                    .record(&record.full_name)
-                                    .and_then(|r| r.data.proto.as_ref())
-                                {
-                                    roots.insert(info.full_name.clone());
-                                }
-                            }
-                            TypeSpec::External(ExternalTypeSpec::Proto(
-                                PlannedProtoType::Message(message),
-                            )) => {
-                                roots.insert(message.proto.full_name.clone());
-                            }
-                            _ => (),
-                        }
-                    }
-                }
-            }
-        }
         files.insert(
             PathBuf::from("system-nexus-roots.txt"),
-            roots.into_iter().map(|root| format!("{root}\n")).collect(),
+            system_nexus_roots(&leaves)
+                .into_iter()
+                .map(|root| format!("{root}\n"))
+                .collect(),
             GeneratedFileOrigin::fixed("system Nexus operation roots"),
         )?;
     }
@@ -358,6 +332,107 @@ fn context_propagation_error(operation: &str, reason: &str) -> Error {
     }
 }
 
+/// Returns the protobuf messages that can be the top-level message of a System Nexus envelope.
+///
+/// The inputs and outputs of the operations are roots. An interface without operations, such as a
+/// set of notification models, declares models that callers send as envelopes. In such an
+/// interface, each proto-backed record that no other declared type references is also a root.
+fn system_nexus_roots(leaves: &[&ApiSpecLeaf<PlannedFamily>]) -> BTreeSet<String> {
+    let mut roots = BTreeSet::new();
+    let mut referenced = BTreeSet::new();
+    for leaf in leaves {
+        for entry in leaf.spec.types.values() {
+            match &entry.declaration {
+                TypeDeclSpec::Record(record) => {
+                    for field in record.fields.values() {
+                        collect_record_references(&field.field_type, &mut referenced);
+                    }
+                }
+                TypeDeclSpec::Variant(variant) => {
+                    for payload in variant
+                        .cases
+                        .iter()
+                        .filter_map(|case| case.payload.as_ref())
+                    {
+                        collect_record_references(payload, &mut referenced);
+                    }
+                }
+                _ => (),
+            }
+        }
+    }
+    for leaf in leaves {
+        for service in &leaf.spec.services {
+            for operation in &service.operations {
+                for ty in [operation.input.as_ref(), operation.output.as_ref()]
+                    .into_iter()
+                    .flatten()
+                {
+                    match ty.without_option() {
+                        TypeSpec::Record(record) => {
+                            if let Some(info) = leaf
+                                .spec
+                                .record(&record.full_name)
+                                .and_then(|r| r.data.proto.as_ref())
+                            {
+                                roots.insert(info.full_name.clone());
+                            }
+                        }
+                        TypeSpec::External(ExternalTypeSpec::Proto(PlannedProtoType::Message(
+                            message,
+                        ))) => {
+                            roots.insert(message.proto.full_name.clone());
+                        }
+                        _ => (),
+                    }
+                }
+            }
+        }
+        if !leaf.spec.services.is_empty() {
+            continue;
+        }
+        for entry in leaf.spec.types.values() {
+            if let TypeDeclSpec::Record(record) = &entry.declaration
+                && let Some(info) = record.data.proto.as_ref()
+                && !referenced.contains(&record.full_name)
+            {
+                roots.insert(info.full_name.clone());
+            }
+        }
+    }
+    roots
+}
+
+/// Adds the full name of each record that `ty` contains to `referenced`.
+fn collect_record_references(ty: &TypeSpec<PlannedFamily>, referenced: &mut BTreeSet<String>) {
+    match ty {
+        TypeSpec::Option(inner) | TypeSpec::List(inner) => {
+            collect_record_references(inner, referenced)
+        }
+        TypeSpec::Tuple(items) => {
+            for item in items {
+                collect_record_references(item, referenced);
+            }
+        }
+        TypeSpec::Map(key, value) => {
+            collect_record_references(key, referenced);
+            collect_record_references(value, referenced);
+        }
+        TypeSpec::Result { ok, err } => {
+            for inner in [ok, err].into_iter().flatten() {
+                collect_record_references(inner, referenced);
+            }
+        }
+        TypeSpec::Record(record) => {
+            referenced.insert(record.full_name.clone());
+        }
+        TypeSpec::External(ExternalTypeSpec::Alias(alias)) => {
+            collect_record_references(&alias.target, referenced)
+        }
+        _ => (),
+    }
+}
+
 fn available_type_parameter(preferred: &str, used: &mut BTreeSet<String>) -> String {
     std::iter::once(preferred.to_string())
         .chain("TUVWXYZABCDEFGHIJKLMNOPQRS".chars().map(|c| c.to_string()))
@@ -381,6 +456,61 @@ mod type_parameter_tests {
         }
         assert_eq!(used.len(), 26);
         assert_eq!(available_type_parameter("R", &mut used), "T1");
+    }
+}
+
+#[cfg(test)]
+mod system_nexus_root_tests {
+    use super::*;
+    use crate::descriptors::DescriptorIndex;
+    use crate::language::Language;
+
+    /// Plans a sample input in System Nexus mode and returns its roots.
+    fn roots(input: &str) -> Vec<String> {
+        let _config = crate::nexgen_config::scope(crate::nexgen_config::NexgenConfig {
+            system_nexus: true,
+            ..Default::default()
+        });
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        let spec = crate::parser::load_api_spec_from_wit_for_language_with_inputs(
+            Language::Java,
+            &[
+                root.join("advanced/samples/inputs").join(input),
+                root.join("advanced/samples/inputs/deps"),
+            ],
+        )
+        .unwrap();
+        let descriptors =
+            DescriptorIndex::load(&root.join("advanced/samples/descriptors/temporal_api.bin"))
+                .unwrap();
+        let tree =
+            crate::plan_tree(Language::Java, ApiSpecTree::single(spec), &descriptors).unwrap();
+        let mut leaves = Vec::new();
+        collect_leaves(&tree.root, &mut leaves);
+        system_nexus_roots(&leaves).into_iter().collect()
+    }
+
+    #[test]
+    fn top_level_models_of_an_interface_without_operations_are_roots() {
+        assert_eq!(
+            roots("notification-service.wit"),
+            [
+                "temporal.api.notificationservice.v1.OnCompleteRequest",
+                "temporal.api.notificationservice.v1.OnCompleteResponse",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_model_that_another_model_references_is_not_a_root() {
+        // PauseActivityRequest references WorkflowExecution.
+        assert_eq!(
+            roots("proto-oneof.wit"),
+            [
+                "temporal.api.update.v1.Outcome",
+                "temporal.api.workflowservice.v1.PauseActivityRequest",
+            ]
+        );
     }
 }
 
