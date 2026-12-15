@@ -12,8 +12,8 @@ import { protoBackedShowcaseService } from "../wit/proto-backed-showcase/service
 import { activityOptionsTransferTypeConverter } from "../wit/proto-backed-showcase/models.ts";
 import * as support from "../support/temporal_model_converters.ts";
 import {
-  failureFromProto,
-  failureToProto,
+  errorFromFailure as failureFromProto,
+  errorToFailure as failureToProto,
 } from "../support/temporal_model_converters.ts";
 import { executeWorkflowWithNexus, withWorkflowEnvironment } from "./helpers.ts";
 
@@ -30,12 +30,12 @@ vi.mock("../support/temporal_model_converters.ts", async (importOriginal) => {
   const common = await import("@temporalio/common");
   return {
     ...support,
-    failureFromProto: (failure: temporal.api.failure.v1.IFailure) =>
+    errorFromFailure: (failure: temporal.api.failure.v1.IFailure) =>
       common.defaultFailureConverter.failureToError(
         failure,
         common.defaultPayloadConverter,
       ),
-    failureToProto: (failure: Error) =>
+    errorToFailure: (failure: Error) =>
       common.defaultFailureConverter.errorToFailure(
         failure,
         common.defaultPayloadConverter,

@@ -2,7 +2,7 @@
 
 import type * as common from "@temporalio/common";
 import type { temporal } from "@temporalio/proto";
-import * as support from "../../support/temporal_model_converters";
+import * as support from "../../system/support";
 
 function requiredField<T>(
   value: T | null | undefined,
@@ -66,7 +66,7 @@ function onCompleteRequestFromProto<OutputT, SourceContextT>(
     case "failure":
       result = {
         tag: "failure",
-        value: support.failureFromProto(
+        value: support.errorFromFailure(
           requiredField(proto.failure, "OnCompleteRequest", "failure"),
         ),
       };
@@ -105,7 +105,7 @@ function onCompleteRequestToProto<OutputT, SourceContextT>(
       break;
     case "failure":
       proto.result = "failure";
-      proto.failure = support.failureToProto(result.value);
+      proto.failure = support.errorToFailure(result.value);
       break;
     default:
       result satisfies never;

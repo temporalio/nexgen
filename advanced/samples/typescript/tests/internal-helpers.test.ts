@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
-import * as notificationModels from "../wit/notification-service/models.ts";
+import * as genericModels from "../wit/proto-generic/models.ts";
 import * as startOperation from "../wit/start-workflow/operations/start-workflow.ts";
 
 function requiredFieldDeclarations(relativePath: string): ts.FunctionDeclaration[] {
@@ -21,7 +21,6 @@ function requiredFieldDeclarations(relativePath: string): ts.FunctionDeclaration
 
 describe("generated private validation helpers", () => {
   it.each([
-    "../wit/notification-service/models.ts",
     "../wit/proto-generic/models.ts",
     "../wit/proto-oneof/models.ts",
     "../wit/start-workflow/models.ts",
@@ -46,14 +45,14 @@ describe("generated private validation helpers", () => {
   });
 
   it("keeps the helper out of module exports", () => {
-    expect(notificationModels).not.toHaveProperty("requiredField");
+    expect(genericModels).not.toHaveProperty("requiredField");
     expect(startOperation).not.toHaveProperty("requiredField");
   });
 });
 
 if (false) {
   // @ts-expect-error Validation helpers are not part of the model module API.
-  notificationModels.requiredField;
+  genericModels.requiredField;
   // @ts-expect-error Operation modules keep their validation helpers private too.
   startOperation.requiredField;
 }

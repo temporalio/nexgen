@@ -1,17 +1,16 @@
-package wit;
+package io.temporal.internal.nexus.notifications;
 
-import static org.junit.jupiter.api.Assertions.*;
-import static wit.SdkConversions.*;
+import static io.temporal.internal.nexus.notifications.NotificationConversions.*;
+import static org.junit.Assert.*;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import io.temporal.api.common.v1.Payload;
 import io.temporal.common.converter.RawValue;
 import io.temporal.failure.ApplicationFailure;
 import java.util.Objects;
-import org.junit.jupiter.api.Test;
-import wit.notificationservice.*;
+import org.junit.Test;
 
-class NotificationServiceTest {
+public class NotificationServiceTest {
   static final class Completion {
     public String message;
 
@@ -61,7 +60,7 @@ class NotificationServiceTest {
   }
 
   @Test
-  void successDecodesTheConcreteOutputAndSourceContextTypes() {
+  public void successDecodesTheConcreteOutputAndSourceContextTypes() {
     OnCompleteRequest<Completion, SourceContext> model =
         OnCompleteRequest.<Completion, SourceContext>newBuilder()
             .setResult(OnCompleteRequestResult.success(new Completion("completed")))
@@ -82,7 +81,7 @@ class NotificationServiceTest {
   }
 
   @Test
-  void rawValueOutputKeepsTheSuccessPayloadUnconverted() {
+  public void rawValueOutputKeepsTheSuccessPayloadUnconverted() {
     OnCompleteRequest<Completion, SourceContext> model =
         OnCompleteRequest.<Completion, SourceContext>newBuilder()
             .setResult(OnCompleteRequestResult.success(new Completion("completed")))
@@ -93,14 +92,15 @@ class NotificationServiceTest {
 
     OnCompleteRequest<RawValue, SourceContext> raw =
         fromPayload(payload, new TypeReference<OnCompleteRequest<RawValue, SourceContext>>() {});
-    RawValue output = assertInstanceOf(RawValue.class, raw.getResult().getValue());
+    assertTrue(raw.getResult().getValue() instanceof RawValue);
+    RawValue output = (RawValue) raw.getResult().getValue();
     assertEquals(wire.getSuccess(), output.getPayload());
     assertEquals(new SourceContext("workflow-id"), raw.getSourceContext());
     assertEquals(wire, wire(toPayload(raw)));
   }
 
   @Test
-  void failureRoundTripsTheApplicationFailure() {
+  public void failureRoundTripsTheApplicationFailure() {
     OnCompleteRequest<Completion, SourceContext> model =
         OnCompleteRequest.<Completion, SourceContext>newBuilder()
             .setResult(
@@ -119,8 +119,8 @@ class NotificationServiceTest {
 
     OnCompleteRequest<Completion, SourceContext> decoded = fromPayload(payload, REQUEST);
     assertEquals(OnCompleteRequestResult.Tag.FAILURE, decoded.getResult().getTag());
-    ApplicationFailure failure =
-        assertInstanceOf(ApplicationFailure.class, decoded.getResult().getValue());
+    assertTrue(decoded.getResult().getValue() instanceof ApplicationFailure);
+    ApplicationFailure failure = (ApplicationFailure) decoded.getResult().getValue();
     assertEquals("operation failed", failure.getOriginalMessage());
     assertEquals("CompletionFailure", failure.getType());
     assertEquals("detail", failure.getDetails().get(String.class));
@@ -128,14 +128,14 @@ class NotificationServiceTest {
   }
 
   @Test
-  void missingResultIsRejected() {
+  public void missingResultIsRejected() {
     Payload withoutResult =
         toPayload(
             io.temporal.api.notificationservice.v1.OnCompleteRequest.newBuilder()
                 .setSourceContext(toPayload(new SourceContext("workflow-id")))
                 .build());
     Throwable decodeFailure = conversionFailure(() -> fromPayload(withoutResult, REQUEST));
-    assertInstanceOf(IllegalArgumentException.class, decodeFailure);
+    assertTrue(decodeFailure instanceof IllegalArgumentException);
     assertEquals("missing required field OnCompleteRequest.result", decodeFailure.getMessage());
 
     for (OnCompleteRequestResult<Completion> result :
@@ -143,13 +143,13 @@ class NotificationServiceTest {
       OnCompleteRequest<Completion, SourceContext> model =
           OnCompleteRequest.<Completion, SourceContext>newBuilder().setResult(result).build();
       Throwable encodeFailure = conversionFailure(() -> toPayload(model));
-      assertInstanceOf(IllegalStateException.class, encodeFailure);
+      assertTrue(encodeFailure instanceof IllegalStateException);
       assertEquals("missing required field OnCompleteRequest.result", encodeFailure.getMessage());
     }
   }
 
   @Test
-  void absentSourceContextIsNotEncodedAsANullPayload() {
+  public void absentSourceContextIsNotEncodedAsANullPayload() {
     OnCompleteRequest<Completion, SourceContext> model =
         OnCompleteRequest.<Completion, SourceContext>newBuilder()
             .setResult(OnCompleteRequestResult.success(new Completion("completed")))
@@ -163,7 +163,7 @@ class NotificationServiceTest {
   }
 
   @Test
-  void nullOutputIsEncodedAsANullPayload() {
+  public void nullOutputIsEncodedAsANullPayload() {
     OnCompleteRequest<Completion, SourceContext> model =
         OnCompleteRequest.<Completion, SourceContext>newBuilder()
             .setResult(OnCompleteRequestResult.<Completion>success(null))
@@ -181,7 +181,7 @@ class NotificationServiceTest {
   }
 
   @Test
-  void emptyResponseRoundTrips() {
+  public void emptyResponseRoundTrips() {
     Payload payload = toPayload(OnCompleteResponse.newBuilder().build());
 
     assertEquals(

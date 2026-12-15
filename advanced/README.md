@@ -112,9 +112,11 @@ authored helpers.
   proto-backed type roundtrip example for focused native/proto conversion
   coverage, including retry policies, activity options, durations, task queues,
   and priority.
-- [`notification-service`](samples/inputs/notification-service.wit): a
-  proto-backed notification completion payload with generic source-context and
-  output values, generated for Python, .NET, TypeScript, Go, and Java.
+- [`notification-service`](sdk/notification-service.wit): SDK-native
+  notification completion models with generic source-context and output values.
+  System Nexus is enabled for Python, .NET, TypeScript, Go, and Java. Snapshots
+  are refreshed by `cargo build-examples --format wit notification-service`;
+  conversion tests run in the corresponding SDKs.
 - [`proto-oneof`](samples/inputs/proto-oneof.wit): proto-backed models with
   required and optional protobuf oneofs, including a generic `Payloads`-carried
   case, generated for Python, .NET, TypeScript, Go, and Java.

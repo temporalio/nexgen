@@ -169,13 +169,15 @@ Support can also share the generated package. Set `--support-package` and
 self-import, so support helpers need not be exported. Authored files alongside
 generated files are preserved.
 
-The repository's workflow-service and stream-service fixtures use the actual SDK
-package paths and support code, not standalone sample adaptations. Their WIT and
-companion support changes live under [`advanced/sdk/`](advanced/sdk/README.md).
-Run `cargo validate sdk-go`, `sdk-python`, `sdk-typescript`, `sdk-dotnet`, or
-`sdk-java` to regenerate inside an SDK checkout and execute native
-workflow-service tests. Python also regenerates and tests the stream client and
-workflow APIs.
+The repository's workflow-service, stream-service, and notification-service
+fixtures use the actual SDK package paths and support code, not standalone
+sample adaptations. Their WIT and companion support changes live under
+[`advanced/sdk/`](advanced/sdk/README.md). Run `cargo validate sdk-go`,
+`sdk-python`, `sdk-typescript`, `sdk-dotnet`, or `sdk-java` to regenerate inside
+an SDK checkout and execute native workflow-service tests. Python also
+regenerates and tests the stream client and workflow APIs. Notification models
+are generated with System Nexus enabled in every supported language and
+validated against SDK payload and failure converters.
 
 With `--system-nexus`, Go bindings use SDK `internal` APIs and prefix
 package-level declarations with `SystemNexus_` (exported) or `systemnexus_`

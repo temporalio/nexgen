@@ -130,7 +130,7 @@ pub(super) fn validate(root: &Path, language: &str, log: &mut ValidationLog) -> 
             &checkout.join("temporal-serviceclient/src/main/proto/nexus"),
             "workflow-service.wit",
         )?;
-        return validate_java(&checkout, &binary, &mut runner);
+        return validate_java(&root, &checkout, &binary, &mut runner);
     }
     let core = checkout.join(match language {
         "python" => "temporalio/bridge/sdk-core",
@@ -152,7 +152,12 @@ pub(super) fn validate(root: &Path, language: &str, log: &mut ValidationLog) -> 
     }
 }
 
-fn validate_java(checkout: &Path, binary: &Path, runner: &mut Runner<'_>) -> Result<()> {
+fn validate_java(
+    root: &Path,
+    checkout: &Path,
+    binary: &Path,
+    runner: &mut Runner<'_>,
+) -> Result<()> {
     runner.run(
         checkout,
         "./gradlew",
@@ -160,6 +165,30 @@ fn validate_java(checkout: &Path, binary: &Path, runner: &mut Runner<'_>) -> Res
             ":temporal-sdk:generateNexusSystemApi",
             &format!("-PnexgenBinary={}", binary.display()),
             "--console=plain",
+        ],
+    )?;
+    runner.run(
+        checkout,
+        &binary.to_string_lossy(),
+        &[
+            "java",
+            &root
+                .join("advanced/sdk/notification-service.wit")
+                .to_string_lossy(),
+            &root.join("advanced/samples/inputs/deps").to_string_lossy(),
+            "--system-nexus",
+            "--support-package",
+            "io.temporal.internal.nexus.system.TemporalModelConverters",
+            "--package-name",
+            "io.temporal.internal.nexus.notifications",
+            "--descriptors",
+            &checkout
+                .join("temporal-serviceclient/build/generated/descriptors/temporal-api.desc")
+                .to_string_lossy(),
+            "--output",
+            &checkout
+                .join("temporal-sdk/src/main/java/io/temporal/internal/nexus/notifications")
+                .to_string_lossy(),
         ],
     )?;
     runner.run(
@@ -175,6 +204,8 @@ fn validate_java(checkout: &Path, binary: &Path, runner: &mut Runner<'_>) -> Res
             "io.temporal.workflow.TemporalModelConvertersTest",
             "--tests",
             "io.temporal.internal.nexus.system.*",
+            "--tests",
+            "io.temporal.internal.nexus.notifications.*",
             "--tests",
             "io.temporal.internal.payload.storage.ExternalStorageRunnerTest",
             ":temporal-serviceclient:test",
@@ -217,6 +248,34 @@ fn validate_go(
         ],
     )?;
     runner.run(checkout, "go", &["run", "./internal/cmd/system-nexus-gen"])?;
+    runner.run(
+        checkout,
+        "nexgen",
+        &[
+            "go",
+            &root
+                .join("advanced/sdk/notification-service.wit")
+                .to_string_lossy(),
+            &root.join("advanced/samples/inputs/deps").to_string_lossy(),
+            "--system-nexus",
+            "--support-package",
+            "go.temporal.io/sdk/internal",
+            "--descriptors",
+            &root
+                .join("advanced/samples/descriptors/temporal_api.bin")
+                .to_string_lossy(),
+            "--output",
+            &checkout.join("internal").to_string_lossy(),
+        ],
+    )?;
+    io_at(
+        checkout,
+        fs::rename(
+            checkout.join("internal/notificationservice_facade.go"),
+            checkout.join("temporalnexus/notificationservice.go"),
+        ),
+    )?;
+    runner.run(checkout, "go", &["test", "./temporalnexus"])?;
     runner.run(checkout, "go", &["test", "-run=^$", "./..."])?;
     runner.run(
         &checkout.join("internal/cmd/build"),
@@ -262,26 +321,18 @@ fn validate_python(checkout: &Path, reports: &Path, runner: &mut Runner<'_>) -> 
         "uv",
         &["run", "--no-sync", "maturin", "develop", "--uv"],
     )?;
-    // Catch broken generated exports before workflow tests retry until timeout.
+    // Maturin can change dependencies while installing the bridge. Restore the
+    // SDK lockfile before checking exports and consumers or starting workflow tests.
     runner.run(
         checkout,
         "uv",
         &[
             "run",
-            "--no-sync",
+            "--locked",
+            "--all-extras",
             "basedpyright",
             "--project",
             "basedpyrightconfig.json",
-            "temporalio/nexus/system",
-            "temporalio/client/_interceptor.py",
-            "temporalio/client/_impl.py",
-            "temporalio/client/_nexus.py",
-            "temporalio/client/_stream_store.py",
-            "temporalio/worker/_workflow_instance.py",
-            "tests/nexus/test_temporal_system_nexus.py",
-            "tests/nexus/test_streams.py",
-            "tests/nexus/test_streams_with_worker.py",
-            "tests/worker/test_workflow_streams.py",
         ],
     )?;
     let report = reports.join("python.xml");
@@ -293,6 +344,8 @@ fn validate_python(checkout: &Path, reports: &Path, runner: &mut Runner<'_>) -> 
             "--no-sync",
             "pytest",
             "tests/nexus/test_temporal_system_nexus.py",
+            "tests/nexus/test_notifications.py",
+            "tests/nexus/test_nexus_handler_callbacks.py",
             "tests/nexus/test_streams.py",
             "tests/nexus/test_streams_with_worker.py",
             "tests/worker/test_workflow_streams.py",
@@ -326,9 +379,19 @@ fn validate_typescript(checkout: &Path, reports: &Path, runner: &mut Runner<'_>)
         "pnpm",
         &[
             "exec",
-            "tsx",
+            "node",
             "../../scripts/ava-ci.ts",
             "./lib/test-integration-system-nexus.cloud-unavailable.js",
+        ],
+    )?;
+    runner.run(
+        &checkout.join("packages/common"),
+        "pnpm",
+        &[
+            "exec",
+            "node",
+            "../../scripts/ava-ci.ts",
+            "./lib/__tests__/test-notification-models.js",
         ],
     )
 }
@@ -414,9 +477,8 @@ fn stage_wit(root: &Path, destination: &Path, workflow_path: &str) -> Result<()>
     let parent = workflow.parent().unwrap();
     io_at(parent, fs::create_dir_all(parent))?;
     copy_file(&root.join("advanced/sdk/workflow-service.wit"), &workflow)?;
-    // Native SDK generation emits notification models in the same invocation.
     copy_file(
-        &shared.join("notification-service.wit"),
+        &root.join("advanced/sdk/notification-service.wit"),
         &destination.join("notification-service.wit"),
     )?;
     copy_file(
@@ -537,6 +599,10 @@ mod tests {
             read(&temp.path().join("stream-service.wit")).unwrap(),
             read(&root.join("advanced/sdk/stream-service.wit")).unwrap(),
         );
+        assert_eq!(
+            read(&temp.path().join("notification-service.wit")).unwrap(),
+            read(&root.join("advanced/sdk/notification-service.wit")).unwrap(),
+        );
         let go = temp.path().join("go-wit");
         stage_wit(&root, &go, "workflowservice/v1/workflow-service.wit").unwrap();
         assert_eq!(
@@ -549,11 +615,20 @@ mod tests {
                 .unwrap(),
         );
         for (language, files) in [
-            ("go", &["internal/workflowservice_support.go"][..]),
+            (
+                "go",
+                &[
+                    "internal/workflowservice_support.go",
+                    "temporalnexus/notificationservice_test.go",
+                ][..],
+            ),
             ("python", &["temporalio/nexus/system/_support.py"][..]),
             (
                 "typescript",
-                &["packages/workflow/src/nexus/system/support.ts"][..],
+                &[
+                    "packages/workflow/src/nexus/system/support.ts",
+                    "packages/common/src/nexus/system/support.ts",
+                ][..],
             ),
             (
                 "dotnet",
@@ -571,6 +646,8 @@ mod tests {
                 &[
                     "temporal-sdk/src/main/java/io/temporal/internal/nexus/system/TemporalModelConverters.java",
                     "temporal-sdk/src/test/java/io/temporal/workflow/nexus/WorkflowOperationCompilerTest.java",
+                    "temporal-sdk/src/test/java/io/temporal/internal/nexus/notifications/NotificationConversions.java",
+                    "temporal-sdk/src/test/java/io/temporal/internal/nexus/notifications/NotificationServiceTest.java",
                 ][..],
             ),
         ] {

@@ -31,6 +31,8 @@ struct ExampleOptions {
     // Each example plans against only the protos it declares, so one sample's protos can't
     // change how another example resolves a proto name.
     descriptors: Option<ExampleDescriptors>,
+    support_package: Option<std::collections::BTreeMap<Language, String>>,
+    java_package_name: Option<String>,
 }
 
 #[derive(Clone, Deserialize)]
@@ -56,7 +58,14 @@ enum DescriptorPreset {
 }
 
 /// The keys of a table that are settings. Any other key must be a child table.
-const OPTION_KEYS: [&str; 4] = ["languages", "system_nexus", "targets", "descriptors"];
+const OPTION_KEYS: [&str; 6] = [
+    "languages",
+    "system_nexus",
+    "targets",
+    "descriptors",
+    "support_package",
+    "java_package_name",
+];
 
 impl ExamplesConfig {
     fn from_table(table: toml::Table) -> std::result::Result<Self, String> {
@@ -136,6 +145,14 @@ impl ExampleOptions {
                 .descriptors
                 .clone()
                 .or_else(|| self.descriptors.clone()),
+            support_package: child
+                .support_package
+                .clone()
+                .or_else(|| self.support_package.clone()),
+            java_package_name: child
+                .java_package_name
+                .clone()
+                .or_else(|| self.java_package_name.clone()),
         }
     }
 
@@ -778,7 +795,7 @@ fn sdk_snapshot_request(
     output_id: &Path,
     options: &ExampleOptions,
 ) -> Result<GenerateRequest> {
-    let support_package = match language {
+    let default_support = match language {
         Language::Dotnet => "Temporalio.Nexus.SystemNexus",
         Language::Go => "go.temporal.io/sdk/internal",
         Language::Python => "temporalio.nexus.system._support",
@@ -786,9 +803,19 @@ fn sdk_snapshot_request(
         Language::Java => "io.temporal.internal.nexus.system.TemporalModelConverters",
         language => return Err(NexgenError::UnsupportedLanguage { language }.into()),
     };
+    let support_package = options
+        .support_package
+        .as_ref()
+        .and_then(|packages| packages.get(&language))
+        .map(String::as_str)
+        .unwrap_or(default_support);
+    let java_package = options
+        .java_package_name
+        .as_deref()
+        .unwrap_or("io.temporal.workflow");
     Ok(GenerateRequest {
         config: NexgenConfig {
-            system_nexus: options.system_nexus(language),
+            system_nexus: options.system_nexus.is_none() || options.system_nexus(language),
             targets: options.targets().to_vec(),
         },
         language,
@@ -807,12 +834,12 @@ fn sdk_snapshot_request(
             .join(language.as_str())
             .join(output_id)
             .join(if language == Language::Java {
-                "workflow"
+                java_package.rsplit('.').next().unwrap()
             } else {
                 ""
             }),
         format: false,
-        java_package_name: (language == Language::Java).then(|| "io.temporal.workflow".into()),
+        java_package_name: (language == Language::Java).then(|| java_package.into()),
         ts_date_time_types: Default::default(),
         dotnet_namespace: None,
     })
@@ -838,11 +865,18 @@ fn build_example_configuration(
         },
         language,
         input_paths,
-        support_package: if language == Language::Go && system_nexus {
-            Some("go.temporal.io/sdk/advanced/samples/go/systemsupport".into())
-        } else {
-            sample_support_package(repo_root, language, &output_path)
-        },
+        support_package: options
+            .support_package
+            .as_ref()
+            .and_then(|packages| packages.get(&language))
+            .cloned()
+            .or_else(|| {
+                if language == Language::Go && system_nexus {
+                    Some("go.temporal.io/sdk/advanced/samples/go/systemsupport".into())
+                } else {
+                    sample_support_package(repo_root, language, &output_path)
+                }
+            }),
         descriptor_paths: example_descriptor_paths(
             repo_root,
             &repo_root.join("advanced/samples/inputs"),
@@ -850,7 +884,12 @@ fn build_example_configuration(
         )?,
         output_path: output_path.clone(),
         format: false,
-        java_package_name: (language == Language::Java).then(|| example_java_package(output_id)),
+        java_package_name: (language == Language::Java).then(|| {
+            options
+                .java_package_name
+                .clone()
+                .unwrap_or_else(|| example_java_package(output_id))
+        }),
         ts_date_time_types: Default::default(),
         dotnet_namespace: None,
     };
@@ -1246,6 +1285,8 @@ languages = ["python"]
 system_nexus = true
 targets = ["workflow", "client"]
 descriptors = "temporal"
+support_package = { python = "sdk.support" }
+java_package_name = "sdk.models"
 
 [sample.inherited]
 
@@ -1253,12 +1294,14 @@ descriptors = "temporal"
 system_nexus = false
 targets = []
 descriptors = []
+support_package = {}
 
 [sample.replaced]
 languages = ["go"]
 system_nexus = ["go"]
 targets = ["workflow"]
 descriptors = ["streams.bin"]
+java_package_name = "sdk.other"
 "#,
         )
         .unwrap();
@@ -1276,6 +1319,17 @@ descriptors = ["streams.bin"]
         );
         let cleared = &configurations[0].1;
         assert!(!cleared.system_nexus(Language::Python));
+        assert!(cleared.support_package.as_ref().unwrap().is_empty());
+        let inherited = &configurations[1].1;
+        assert_eq!(
+            inherited.support_package.as_ref().unwrap()[&Language::Python],
+            "sdk.support",
+        );
+        assert_eq!(inherited.java_package_name.as_deref(), Some("sdk.models"));
+        assert_eq!(
+            configurations[2].1.java_package_name.as_deref(),
+            Some("sdk.other")
+        );
         assert_eq!(cleared.targets(), &[]);
         assert_eq!(
             cleared.descriptors,
@@ -1492,6 +1546,29 @@ targets = ["workflow", "client"]
     }
 
     #[test]
+    fn sdk_snapshots_default_to_system_nexus_without_changing_standalone_defaults() {
+        let options = ExampleOptions::default();
+        for language in [
+            Language::Dotnet,
+            Language::Go,
+            Language::Python,
+            Language::TypeScript,
+            Language::Java,
+        ] {
+            let request = sdk_snapshot_request(
+                Path::new("repository"),
+                language,
+                "fixture",
+                Path::new("fixture"),
+                &options,
+            )
+            .unwrap();
+            assert!(request.config.system_nexus);
+            assert!(!options.system_nexus(language));
+        }
+    }
+
+    #[test]
     fn sdk_snapshot_requests_preserve_sdk_native_configuration() {
         let repository = repo_root();
         let root = repository.as_path();
@@ -1563,6 +1640,37 @@ targets = ["workflow", "client"]
             stream.output_path,
             root.join("advanced/sdk/generated/python/stream-service/both"),
         );
+        let notification = &config.examples["notification-service"].options;
+        for language in [
+            Language::Dotnet,
+            Language::Go,
+            Language::Python,
+            Language::TypeScript,
+            Language::Java,
+        ] {
+            let request = sdk_snapshot_request(
+                root,
+                language,
+                "notification-service",
+                Path::new("notification-service"),
+                notification,
+            )
+            .unwrap();
+            assert!(request.config.system_nexus);
+            assert!(request.config.targets.is_empty());
+            if language == Language::TypeScript {
+                assert_eq!(
+                    request.support_package.as_deref(),
+                    Some("../../system/support")
+                );
+            }
+            if language == Language::Java {
+                assert_eq!(
+                    request.java_package_name.as_deref(),
+                    Some("io.temporal.internal.nexus.notifications")
+                );
+            }
+        }
     }
 
     #[test]

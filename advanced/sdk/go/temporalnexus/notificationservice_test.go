@@ -1,4 +1,4 @@
-package tests
+package temporalnexus_test
 
 import (
 	"testing"
@@ -10,7 +10,7 @@ import (
 	"go.temporal.io/sdk/temporal"
 	"google.golang.org/protobuf/proto"
 
-	ns "go.temporal.io/sdk/advanced/samples/go/notificationservice_facade"
+	ns "go.temporal.io/sdk/temporalnexus"
 )
 
 func notificationDataConverter() converter.DataConverter {
