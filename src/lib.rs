@@ -133,7 +133,7 @@ pub fn generate_to_file(request: &GenerateRequest) -> Result<()> {
 
 /// The compiler's explicit high-level pipeline. Parsing is deliberately kept
 /// at the call site: different input frontends produce the authored tree, then
-/// every common compiler pass is visible here in order.
+/// [`plan_tree`] shows every common compiler pass in order.
 pub(crate) fn compile_tree_to_files(
     language: Language,
     authored_tree: ApiSpecTree,
@@ -141,6 +141,22 @@ pub(crate) fn compile_tree_to_files(
     options: GenerateFilesOptions,
 ) -> Result<GeneratedFiles> {
     generator::validate_targets(language)?;
+    let generator_ready_tree = plan_tree(language, authored_tree, descriptors)?;
+    generator::generate_files_from_planned_tree(
+        language,
+        &generator_ready_tree,
+        descriptors,
+        options,
+    )
+}
+
+/// Runs every compiler pass before generation and returns the tree that a
+/// generator renders.
+pub(crate) fn plan_tree(
+    language: Language,
+    authored_tree: ApiSpecTree,
+    descriptors: &DescriptorIndex,
+) -> Result<ApiSpecTree<planning::PlannedFamily>> {
     // parse (frontend) -> validate authored intent -> select target metadata
     let authored_tree =
         planning::AuthoredValidationPass::new(descriptors, language).apply(authored_tree)?;
@@ -163,15 +179,9 @@ pub(crate) fn compile_tree_to_files(
     let planned_tree = planning::ReachabilityPass::new().apply(planned_tree)?;
     let planned_tree = planning::PollValidationPass.apply(planned_tree)?;
 
-    // planned IR -> emitted JSON names -> render target-language files
+    // planned IR -> emitted JSON names
     let name_resolution = planning::EmittedNameResolutionPass::new(language, &planned_tree)?;
-    let generator_ready_tree = name_resolution.apply(planned_tree)?;
-    generator::generate_files_from_planned_tree(
-        language,
-        &generator_ready_tree,
-        descriptors,
-        options,
-    )
+    name_resolution.apply(planned_tree)
 }
 
 /// The output directory's basename, used as the Go package name — matching
