@@ -5,9 +5,9 @@ import (
 
 	common "go.temporal.io/api/common/v1"
 	enums "go.temporal.io/api/enums/v1"
-	failurepb "go.temporal.io/api/failure/v1"
 	taskqueuepb "go.temporal.io/api/taskqueue/v1"
 	workflowpb "go.temporal.io/api/workflow/v1"
+	workflowservice "go.temporal.io/api/workflowservice/v1"
 	"go.temporal.io/sdk/converter"
 	ilog "go.temporal.io/sdk/internal/log"
 	"google.golang.org/protobuf/types/known/durationpb"
@@ -28,6 +28,15 @@ func SignalWithStartWorkflowSerializationContext(request SignalWithStartWorkflow
 	return converter.WorkflowSerializationContext{
 		Namespace:  request.GetNamespace(),
 		WorkflowID: request.GetID(),
+	}
+}
+
+// SignalWithStartWorkflowSerializationContextForProto is
+// SignalWithStartWorkflowSerializationContext for the request's protobuf form.
+func SignalWithStartWorkflowSerializationContextForProto(request *workflowservice.SignalWithStartWorkflowExecutionRequest) converter.WorkflowSerializationContext {
+	return converter.WorkflowSerializationContext{
+		Namespace:  request.GetNamespace(),
+		WorkflowID: request.GetWorkflowId(),
 	}
 }
 
@@ -150,25 +159,6 @@ func PayloadsFromProto(dc converter.DataConverter, payloads *common.Payloads) ([
 		values = append(values, value)
 	}
 	return values, nil
-}
-
-// --- Failure (temporal.api.failure.v1.Failure) ---
-
-func FailureToProto(dc converter.DataConverter, value error) (*failurepb.Failure, error) {
-	failureConverter := NewDefaultFailureConverter(DefaultFailureConverterOptions{
-		DataConverter: dc,
-	})
-	return failureConverter.ErrorToFailure(value), nil
-}
-
-func FailureFromProto(dc converter.DataConverter, failure *failurepb.Failure) (error, error) {
-	if failure == nil {
-		return nil, nil
-	}
-	failureConverter := NewDefaultFailureConverter(DefaultFailureConverterOptions{
-		DataConverter: dc,
-	})
-	return failureConverter.FailureToError(failure), nil
 }
 
 // --- Memo (temporal.api.common.v1.Memo) ---
