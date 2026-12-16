@@ -16,3 +16,14 @@ var ApprovalService = struct {
 	ServiceName:       "approvals.v1.ApprovalService",
 	GetApprovalStatus: nexus.NewOperationReference[*messagesv1.GetApprovalStatusRequest, *messagesv1.GetApprovalStatusResponse]("GetApprovalStatus"),
 }
+
+// ApprovalAuditService is the Nexus service binding for
+// "approvals.v1.ApprovalAuditService".
+var ApprovalAuditService = struct {
+	ServiceName string
+	// ListApprovalEvents is the "ListApprovalEvents" Nexus operation.
+	ListApprovalEvents nexus.OperationReference[*messagesv1.ListApprovalEventsRequest, *messagesv1.ListApprovalEventsResponse]
+}{
+	ServiceName:        "approvals.v1.ApprovalAuditService",
+	ListApprovalEvents: nexus.NewOperationReference[*messagesv1.ListApprovalEventsRequest, *messagesv1.ListApprovalEventsResponse]("ListApprovalEvents"),
+}

@@ -1,19 +1,33 @@
 # Generate Go Nexus bindings from protobuf
 
-The approvals service imports its request and response from a second protobuf
-file. Run the following from this directory to regenerate the checked-in Go
-message types and Nexus operation references using Buf, Go, and Cargo.
+[approval.proto](proto/approvals/v1/approval.proto) defines two Nexus services,
+`ApprovalService` and `ApprovalAuditService`. Both import their request and
+response types from
+[approval_messages.proto](proto/messages/v1/approval_messages.proto). Both
+inputs and the generated Go files are included in this repository.
+
+From the nexgen repository root, run the following with Buf, Go, and Cargo
+installed. Running the integration test also requires the Temporal CLI on
+`PATH`.
 
 ```sh
+cd samples/go/protobuf
 buf generate
 go fmt ./...
+go test -tags=integration -count=1 -v .
 ```
 
 Buf runs the two plugins in [buf.gen.yaml](buf.gen.yaml). The Go plugin writes
-the message types in `messages/v1/`. The nexgen plugin writes
-`approvals/v1/nexus/approval.pb.go`. Its
-`approvalsnexus.ApprovalService.GetApprovalStatus` operation reference uses
-those Go types directly.
+the message types in [messages/v1](messages/v1/approval_messages.pb.go). The
+nexgen plugin writes both services to
+[approvals/v1/nexus/approval.pb.go](approvals/v1/nexus/approval.pb.go).
+
+The [integration test](approval_test.go) starts a temporary Temporal server. One
+workflow calls `GetApprovalStatus` and `ListApprovalEvents` using the generated
+references. The test checks routing, protobuf payload types and encoding, both
+audit events, and the exact 64-bit revision.
+
+## Generate with protoc
 
 With both plugin binaries on your PATH, the equivalent protoc command is:
 
@@ -38,15 +52,3 @@ default, the Nexus service name is the full protobuf service name (for example,
 `(nexus.v1.service).name` or `(nexus.v1.operation).name` to override the
 corresponding wire name. For a worker registered under a short service name, set
 the service option to that exact name.
-
-## Run a Nexus call
-
-With the Temporal CLI on your PATH, run:
-
-```sh
-go test -tags=integration -count=1 -v .
-```
-
-The test starts a temporary Temporal server, registers the approvals endpoint,
-and calls the operation from a workflow. It verifies the protobuf type names and
-encoding in history and checks the full 64-bit response value.

@@ -10,3 +10,8 @@ service ApprovalService {
   rpc GetApprovalStatus(messages.v1.GetApprovalStatusRequest)
       returns (messages.v1.GetApprovalStatusResponse);
 }
+
+service ApprovalAuditService {
+  rpc ListApprovalEvents(messages.v1.ListApprovalEventsRequest)
+      returns (messages.v1.ListApprovalEventsResponse);
+}

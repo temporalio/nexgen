@@ -12,3 +12,17 @@ message GetApprovalStatusResponse {
   string approval_id = 1;
   int64 revision = 2;
 }
+
+message ListApprovalEventsRequest {
+  string approval_id = 1;
+}
+
+message ListApprovalEventsResponse {
+  string approval_id = 1;
+  repeated ApprovalEvent events = 2;
+}
+
+message ApprovalEvent {
+  string action = 1;
+  int64 revision = 2;
+}

@@ -117,6 +117,154 @@ func (x *GetApprovalStatusResponse) GetRevision() int64 {
 	return 0
 }
 
+type ListApprovalEventsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ApprovalId    string                 `protobuf:"bytes,1,opt,name=approval_id,json=approvalId,proto3" json:"approval_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListApprovalEventsRequest) Reset() {
+	*x = ListApprovalEventsRequest{}
+	mi := &file_messages_v1_approval_messages_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListApprovalEventsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListApprovalEventsRequest) ProtoMessage() {}
+
+func (x *ListApprovalEventsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_messages_v1_approval_messages_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListApprovalEventsRequest.ProtoReflect.Descriptor instead.
+func (*ListApprovalEventsRequest) Descriptor() ([]byte, []int) {
+	return file_messages_v1_approval_messages_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *ListApprovalEventsRequest) GetApprovalId() string {
+	if x != nil {
+		return x.ApprovalId
+	}
+	return ""
+}
+
+type ListApprovalEventsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ApprovalId    string                 `protobuf:"bytes,1,opt,name=approval_id,json=approvalId,proto3" json:"approval_id,omitempty"`
+	Events        []*ApprovalEvent       `protobuf:"bytes,2,rep,name=events,proto3" json:"events,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListApprovalEventsResponse) Reset() {
+	*x = ListApprovalEventsResponse{}
+	mi := &file_messages_v1_approval_messages_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListApprovalEventsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListApprovalEventsResponse) ProtoMessage() {}
+
+func (x *ListApprovalEventsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_messages_v1_approval_messages_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListApprovalEventsResponse.ProtoReflect.Descriptor instead.
+func (*ListApprovalEventsResponse) Descriptor() ([]byte, []int) {
+	return file_messages_v1_approval_messages_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *ListApprovalEventsResponse) GetApprovalId() string {
+	if x != nil {
+		return x.ApprovalId
+	}
+	return ""
+}
+
+func (x *ListApprovalEventsResponse) GetEvents() []*ApprovalEvent {
+	if x != nil {
+		return x.Events
+	}
+	return nil
+}
+
+type ApprovalEvent struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Action        string                 `protobuf:"bytes,1,opt,name=action,proto3" json:"action,omitempty"`
+	Revision      int64                  `protobuf:"varint,2,opt,name=revision,proto3" json:"revision,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ApprovalEvent) Reset() {
+	*x = ApprovalEvent{}
+	mi := &file_messages_v1_approval_messages_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ApprovalEvent) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ApprovalEvent) ProtoMessage() {}
+
+func (x *ApprovalEvent) ProtoReflect() protoreflect.Message {
+	mi := &file_messages_v1_approval_messages_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ApprovalEvent.ProtoReflect.Descriptor instead.
+func (*ApprovalEvent) Descriptor() ([]byte, []int) {
+	return file_messages_v1_approval_messages_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *ApprovalEvent) GetAction() string {
+	if x != nil {
+		return x.Action
+	}
+	return ""
+}
+
+func (x *ApprovalEvent) GetRevision() int64 {
+	if x != nil {
+		return x.Revision
+	}
+	return 0
+}
+
 var File_messages_v1_approval_messages_proto protoreflect.FileDescriptor
 
 const file_messages_v1_approval_messages_proto_rawDesc = "" +
@@ -128,6 +276,16 @@ const file_messages_v1_approval_messages_proto_rawDesc = "" +
 	"\x19GetApprovalStatusResponse\x12\x1f\n" +
 	"\vapproval_id\x18\x01 \x01(\tR\n" +
 	"approvalId\x12\x1a\n" +
+	"\brevision\x18\x02 \x01(\x03R\brevision\"<\n" +
+	"\x19ListApprovalEventsRequest\x12\x1f\n" +
+	"\vapproval_id\x18\x01 \x01(\tR\n" +
+	"approvalId\"q\n" +
+	"\x1aListApprovalEventsResponse\x12\x1f\n" +
+	"\vapproval_id\x18\x01 \x01(\tR\n" +
+	"approvalId\x122\n" +
+	"\x06events\x18\x02 \x03(\v2\x1a.messages.v1.ApprovalEventR\x06events\"C\n" +
+	"\rApprovalEvent\x12\x16\n" +
+	"\x06action\x18\x01 \x01(\tR\x06action\x12\x1a\n" +
 	"\brevision\x18\x02 \x01(\x03R\brevisionB,Z*samples/go/protobuf/messages/v1;messagesv1b\x06proto3"
 
 var (
@@ -142,17 +300,21 @@ func file_messages_v1_approval_messages_proto_rawDescGZIP() []byte {
 	return file_messages_v1_approval_messages_proto_rawDescData
 }
 
-var file_messages_v1_approval_messages_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
+var file_messages_v1_approval_messages_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
 var file_messages_v1_approval_messages_proto_goTypes = []any{
-	(*GetApprovalStatusRequest)(nil),  // 0: messages.v1.GetApprovalStatusRequest
-	(*GetApprovalStatusResponse)(nil), // 1: messages.v1.GetApprovalStatusResponse
+	(*GetApprovalStatusRequest)(nil),   // 0: messages.v1.GetApprovalStatusRequest
+	(*GetApprovalStatusResponse)(nil),  // 1: messages.v1.GetApprovalStatusResponse
+	(*ListApprovalEventsRequest)(nil),  // 2: messages.v1.ListApprovalEventsRequest
+	(*ListApprovalEventsResponse)(nil), // 3: messages.v1.ListApprovalEventsResponse
+	(*ApprovalEvent)(nil),              // 4: messages.v1.ApprovalEvent
 }
 var file_messages_v1_approval_messages_proto_depIdxs = []int32{
-	0, // [0:0] is the sub-list for method output_type
-	0, // [0:0] is the sub-list for method input_type
-	0, // [0:0] is the sub-list for extension type_name
-	0, // [0:0] is the sub-list for extension extendee
-	0, // [0:0] is the sub-list for field type_name
+	4, // 0: messages.v1.ListApprovalEventsResponse.events:type_name -> messages.v1.ApprovalEvent
+	1, // [1:1] is the sub-list for method output_type
+	1, // [1:1] is the sub-list for method input_type
+	1, // [1:1] is the sub-list for extension type_name
+	1, // [1:1] is the sub-list for extension extendee
+	0, // [0:1] is the sub-list for field type_name
 }
 
 func init() { file_messages_v1_approval_messages_proto_init() }
@@ -166,7 +328,7 @@ func file_messages_v1_approval_messages_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_messages_v1_approval_messages_proto_rawDesc), len(file_messages_v1_approval_messages_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   2,
+			NumMessages:   5,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

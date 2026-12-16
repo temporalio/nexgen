@@ -27,17 +27,23 @@ const file_approvals_v1_approval_proto_rawDesc = "" +
 	"\n" +
 	"\x1bapprovals/v1/approval.proto\x12\fapprovals.v1\x1a#messages/v1/approval_messages.proto2u\n" +
 	"\x0fApprovalService\x12b\n" +
-	"\x11GetApprovalStatus\x12%.messages.v1.GetApprovalStatusRequest\x1a&.messages.v1.GetApprovalStatusResponseB.Z,samples/go/protobuf/approvals/v1;approvalsv1b\x06proto3"
+	"\x11GetApprovalStatus\x12%.messages.v1.GetApprovalStatusRequest\x1a&.messages.v1.GetApprovalStatusResponse2}\n" +
+	"\x14ApprovalAuditService\x12e\n" +
+	"\x12ListApprovalEvents\x12&.messages.v1.ListApprovalEventsRequest\x1a'.messages.v1.ListApprovalEventsResponseB.Z,samples/go/protobuf/approvals/v1;approvalsv1b\x06proto3"
 
 var file_approvals_v1_approval_proto_goTypes = []any{
-	(*v1.GetApprovalStatusRequest)(nil),  // 0: messages.v1.GetApprovalStatusRequest
-	(*v1.GetApprovalStatusResponse)(nil), // 1: messages.v1.GetApprovalStatusResponse
+	(*v1.GetApprovalStatusRequest)(nil),   // 0: messages.v1.GetApprovalStatusRequest
+	(*v1.ListApprovalEventsRequest)(nil),  // 1: messages.v1.ListApprovalEventsRequest
+	(*v1.GetApprovalStatusResponse)(nil),  // 2: messages.v1.GetApprovalStatusResponse
+	(*v1.ListApprovalEventsResponse)(nil), // 3: messages.v1.ListApprovalEventsResponse
 }
 var file_approvals_v1_approval_proto_depIdxs = []int32{
 	0, // 0: approvals.v1.ApprovalService.GetApprovalStatus:input_type -> messages.v1.GetApprovalStatusRequest
-	1, // 1: approvals.v1.ApprovalService.GetApprovalStatus:output_type -> messages.v1.GetApprovalStatusResponse
-	1, // [1:2] is the sub-list for method output_type
-	0, // [0:1] is the sub-list for method input_type
+	1, // 1: approvals.v1.ApprovalAuditService.ListApprovalEvents:input_type -> messages.v1.ListApprovalEventsRequest
+	2, // 2: approvals.v1.ApprovalService.GetApprovalStatus:output_type -> messages.v1.GetApprovalStatusResponse
+	3, // 3: approvals.v1.ApprovalAuditService.ListApprovalEvents:output_type -> messages.v1.ListApprovalEventsResponse
+	2, // [2:4] is the sub-list for method output_type
+	0, // [0:2] is the sub-list for method input_type
 	0, // [0:0] is the sub-list for extension type_name
 	0, // [0:0] is the sub-list for extension extendee
 	0, // [0:0] is the sub-list for field type_name
@@ -56,7 +62,7 @@ func file_approvals_v1_approval_proto_init() {
 			NumEnums:      0,
 			NumMessages:   0,
 			NumExtensions: 0,
-			NumServices:   1,
+			NumServices:   2,
 		},
 		GoTypes:           file_approvals_v1_approval_proto_goTypes,
 		DependencyIndexes: file_approvals_v1_approval_proto_depIdxs,

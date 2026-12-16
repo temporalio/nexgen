@@ -5,6 +5,7 @@ package protobuf_test
 import (
 	"context"
 	"os/exec"
+	"slices"
 	"testing"
 	"time"
 
@@ -28,15 +29,34 @@ var _ nexus.OperationReference[
 	*messagesv1.GetApprovalStatusResponse,
 ] = approvalsnexus.ApprovalService.GetApprovalStatus
 
-func approvalWorkflow(ctx workflow.Context, id string) (*messagesv1.GetApprovalStatusResponse, error) {
+var _ nexus.OperationReference[
+	*messagesv1.ListApprovalEventsRequest,
+	*messagesv1.ListApprovalEventsResponse,
+] = approvalsnexus.ApprovalAuditService.ListApprovalEvents
+
+type approvalResult struct {
+	Status *messagesv1.GetApprovalStatusResponse
+	Audit  *messagesv1.ListApprovalEventsResponse
+}
+
+func approvalWorkflow(ctx workflow.Context, id string) (*approvalResult, error) {
+	options := workflow.NexusOperationOptions{ScheduleToCloseTimeout: 10 * time.Second}
 	service := approvalsnexus.ApprovalService
-	nexusClient := workflow.NewNexusClient(endpoint, service.ServiceName)
-	input := &messagesv1.GetApprovalStatusRequest{ApprovalId: id}
-	var response messagesv1.GetApprovalStatusResponse
-	err := nexusClient.ExecuteOperation(ctx, service.GetApprovalStatus, input, workflow.NexusOperationOptions{
-		ScheduleToCloseTimeout: 10 * time.Second,
-	}).Get(ctx, &response)
-	return &response, err
+	approvals := workflow.NewNexusClient(endpoint, service.ServiceName)
+	var status messagesv1.GetApprovalStatusResponse
+	if err := approvals.ExecuteOperation(ctx, service.GetApprovalStatus,
+		&messagesv1.GetApprovalStatusRequest{ApprovalId: id}, options).Get(ctx, &status); err != nil {
+		return nil, err
+	}
+
+	auditService := approvalsnexus.ApprovalAuditService
+	audit := workflow.NewNexusClient(endpoint, auditService.ServiceName)
+	var events messagesv1.ListApprovalEventsResponse
+	if err := audit.ExecuteOperation(ctx, auditService.ListApprovalEvents,
+		&messagesv1.ListApprovalEventsRequest{ApprovalId: id}, options).Get(ctx, &events); err != nil {
+		return nil, err
+	}
+	return &approvalResult{Status: &status, Audit: &events}, nil
 }
 
 func TestApprovalNexusRoundTrip(t *testing.T) {
@@ -74,9 +94,27 @@ func TestApprovalNexusRoundTrip(t *testing.T) {
 	if err := service.Register(operation); err != nil {
 		t.Fatal(err)
 	}
+
+	auditService := nexus.NewService(approvalsnexus.ApprovalAuditService.ServiceName)
+	listEvents := nexus.NewSyncOperation(
+		approvalsnexus.ApprovalAuditService.ListApprovalEvents.Name(),
+		func(_ context.Context, request *messagesv1.ListApprovalEventsRequest, _ nexus.StartOperationOptions) (*messagesv1.ListApprovalEventsResponse, error) {
+			return &messagesv1.ListApprovalEventsResponse{
+				ApprovalId: request.GetApprovalId(),
+				Events: []*messagesv1.ApprovalEvent{
+					{Action: "submitted", Revision: revision - 1},
+					{Action: "approved", Revision: revision},
+				},
+			}, nil
+		},
+	)
+	if err := auditService.Register(listEvents); err != nil {
+		t.Fatal(err)
+	}
 	w := worker.New(temporalClient, endpoint, worker.Options{})
 	w.RegisterWorkflow(approvalWorkflow)
 	w.RegisterNexusService(service)
+	w.RegisterNexusService(auditService)
 	if err := w.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -88,18 +126,28 @@ func TestApprovalNexusRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var response messagesv1.GetApprovalStatusResponse
+	var response approvalResult
 	if err := run.Get(ctx, &response); err != nil {
 		t.Fatal(err)
 	}
-	if response.GetApprovalId() != "approval-42" || response.GetRevision() != revision {
-		t.Fatalf("unexpected response %s", &response)
+	if response.Status.GetApprovalId() != "approval-42" || response.Status.GetRevision() != revision {
+		t.Fatalf("unexpected approval status %v", response.Status)
+	}
+	events := response.Audit.GetEvents()
+	if response.Audit.GetApprovalId() != "approval-42" || len(events) != 2 ||
+		events[0].GetAction() != "submitted" || events[0].GetRevision() != revision-1 ||
+		events[1].GetAction() != "approved" || events[1].GetRevision() != revision {
+		t.Fatalf("unexpected approval events %v", response.Audit)
 	}
 
 	history := temporalClient.GetWorkflowHistory(
 		ctx, run.GetID(), run.GetRunID(), false, enumspb.HISTORY_EVENT_FILTER_TYPE_ALL_EVENT,
 	)
-	var requestType, responseType string
+	type scheduledOperation struct {
+		service, operation, requestType string
+	}
+	var scheduledOperations []scheduledOperation
+	var responseTypes []string
 	for history.HasNext() {
 		event, err := history.Next()
 		if err != nil {
@@ -110,18 +158,33 @@ func TestApprovalNexusRoundTrip(t *testing.T) {
 			if string(metadata["encoding"]) != "json/protobuf" {
 				t.Fatalf("unexpected request encoding %q", metadata["encoding"])
 			}
-			requestType = string(metadata["messageType"])
+			scheduledOperations = append(scheduledOperations, scheduledOperation{
+				service: scheduled.GetService(), operation: scheduled.GetOperation(),
+				requestType: string(metadata["messageType"]),
+			})
 		}
 		if completed := event.GetNexusOperationCompletedEventAttributes(); completed != nil {
 			metadata := completed.GetResult().GetMetadata()
 			if string(metadata["encoding"]) != "json/protobuf" {
 				t.Fatalf("unexpected response encoding %q", metadata["encoding"])
 			}
-			responseType = string(metadata["messageType"])
+			responseTypes = append(responseTypes, string(metadata["messageType"]))
 		}
 	}
-	if requestType != "messages.v1.GetApprovalStatusRequest" || responseType != "messages.v1.GetApprovalStatusResponse" {
-		t.Fatalf("unexpected Nexus payload types %q, %q", requestType, responseType)
+	wantOperations := []scheduledOperation{
+		{service: "approvals.v1.ApprovalService", operation: "GetApprovalStatus", requestType: "messages.v1.GetApprovalStatusRequest"},
+		{service: "approvals.v1.ApprovalAuditService", operation: "ListApprovalEvents", requestType: "messages.v1.ListApprovalEventsRequest"},
 	}
-	t.Logf("received approval %q with exact int64 revision %d via %s → %s", response.GetApprovalId(), revision, requestType, responseType)
+	if !slices.Equal(scheduledOperations, wantOperations) {
+		t.Fatalf("scheduled Nexus operations %+v, want %+v", scheduledOperations, wantOperations)
+	}
+	wantResponseTypes := []string{
+		"messages.v1.GetApprovalStatusResponse",
+		"messages.v1.ListApprovalEventsResponse",
+	}
+	if !slices.Equal(responseTypes, wantResponseTypes) {
+		t.Fatalf("Nexus response types %q, want %q", responseTypes, wantResponseTypes)
+	}
+	t.Logf("received approval %q at revision %d and %d audit events from two generated Nexus services",
+		response.Status.GetApprovalId(), response.Status.GetRevision(), len(events))
 }
