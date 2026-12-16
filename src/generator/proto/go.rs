@@ -750,6 +750,8 @@ pub(in crate::generator) struct RenderedModelWire {
     pub(in crate::generator) proto_type: String,
     /// Field conversions in rendered model field order, sourced fields last.
     pub(in crate::generator) field_conversions: Vec<RenderedFieldConversion>,
+    /// Protobuf getters and context roles used when visiting payload references.
+    decode_context_fields: Vec<(String, String)>,
 }
 
 /// Per-field proto conversion metadata, carrying the lines/expressions needed
@@ -896,11 +898,43 @@ impl ModelBackend {
                 None => Vec::new(),
             };
 
+            let decode_context_fields = planned_record
+                .map(|model| {
+                    model
+                        .model_fields()
+                        .filter_map(|(_, field)| {
+                            Some((
+                                field.decode_context.as_ref()?,
+                                field.data.wire_binding.as_ref()?,
+                            ))
+                        })
+                        .flat_map(|(context, binding)| {
+                            let names: Vec<&str> = match binding {
+                                PlannedWireFieldBinding::Value { wire_name, .. } => vec![wire_name],
+                                PlannedWireFieldBinding::VariantMembers { members, .. } => members
+                                    .iter()
+                                    .map(|member| member.wire_name.as_str())
+                                    .collect(),
+                            };
+                            names
+                                .into_iter()
+                                .map(|name| (go_proto_field_name(name), context.clone()))
+                        })
+                        .collect::<Vec<_>>()
+                })
+                .unwrap_or_default();
+            if !decode_context_fields.is_empty() {
+                self.imports.borrow_mut().by_path.insert(
+                    "google.golang.org/protobuf/proto".to_string(),
+                    "proto".to_string(),
+                );
+            }
             self.set_model_wire(
                 full_name,
                 RenderedModelWire {
                     proto_type,
                     field_conversions,
+                    decode_context_fields,
                 },
             );
         }
@@ -1759,65 +1793,84 @@ fn build_field_conversions(
         )
         .enumerate()
         .map(|(index, (field_name, field))| {
-            if let Some(PlannedWireFieldBinding::VariantMembers { wire_name, members }) =
-                &field.data.wire_binding
-            {
-                return build_oneof_conversion(
-                    planned_model, field_name, field, (wire_name, members), api_plan, backend, visibility,
-                );
-            }
-            if let Some(PlannedWireFieldBinding::Value { wire_name, wire_type }) =
-                &field.data.wire_binding
-                && matches!(field.field_type.validation_type(), PlannedType::TypeParameter(_))
-                && is_proto_generic_carrier(wire_type)
-            {
-                let go_field = go_field_name(field_name);
-                let proto_field = go_proto_field_name(wire_name);
-                let pointee_type = native_fields[index].go_type.strip_prefix('*');
-                let source = if pointee_type.is_some() {
-                    format!("*m.{go_field}")
-                } else {
-                    format!("m.{go_field}")
-                };
-                let mut conversion = generic_carrier_conversion(
-                    wire_type,
-                    &source,
-                    &format!("message.{proto_field} = converted"),
-                    &format!("proto.Get{proto_field}()"),
-                    &format!("out.{go_field}"),
-                    pointee_type,
-                    &format!("{}.{}", planned_model.name, go_field),
-                    backend,
-                );
-                if field.required {
-                    conversion.from_proto_lines.insert(0, format!(
-                        "if proto.Get{proto_field}() == nil {{ return fmt.Errorf(\"missing required field {}.{go_field}\") }}",
-                        planned_model.name,
-                    ));
+            let build_conversion = || {
+                if let Some(PlannedWireFieldBinding::VariantMembers { wire_name, members }) =
+                    &field.data.wire_binding
+                {
+                    return build_oneof_conversion(
+                        planned_model, field_name, field, (wire_name, members), api_plan, backend, visibility,
+                    );
                 }
-                // Record fields share a function scope; isolate their temporary
-                // variables. Oneof cases already have their own switch scope.
-                let scope = if field.required {
-                    "{".to_string()
-                } else {
-                    format!("if m.{go_field} != nil {{")
-                };
-                conversion.to_proto_lines = std::iter::once(scope)
-                    .chain(conversion.to_proto_lines.into_iter().map(|line| format!("\t{line}")))
+                if let Some(PlannedWireFieldBinding::Value { wire_name, wire_type }) =
+                    &field.data.wire_binding
+                    && matches!(field.field_type.validation_type(), PlannedType::TypeParameter(_))
+                    && is_proto_generic_carrier(wire_type)
+                {
+                    let go_field = go_field_name(field_name);
+                    let proto_field = go_proto_field_name(wire_name);
+                    let pointee_type = native_fields[index].go_type.strip_prefix('*');
+                    let source = if pointee_type.is_some() {
+                        format!("*m.{go_field}")
+                    } else {
+                        format!("m.{go_field}")
+                    };
+                    let mut conversion = generic_carrier_conversion(
+                        wire_type,
+                        &source,
+                        &format!("message.{proto_field} = converted"),
+                        &format!("proto.Get{proto_field}()"),
+                        &format!("out.{go_field}"),
+                        pointee_type,
+                        &format!("{}.{}", planned_model.name, go_field),
+                        backend,
+                    );
+                    if field.required {
+                        conversion.from_proto_lines.insert(0, format!(
+                            "if proto.Get{proto_field}() == nil {{ return fmt.Errorf(\"missing required field {}.{go_field}\") }}",
+                            planned_model.name,
+                        ));
+                    }
+                    // Record fields share a function scope; isolate their temporary
+                    // variables. Oneof cases already have their own switch scope.
+                    let scope = if field.required {
+                        "{".to_string()
+                    } else {
+                        format!("if m.{go_field} != nil {{")
+                    };
+                    conversion.to_proto_lines = std::iter::once(scope)
+                        .chain(conversion.to_proto_lines.into_iter().map(|line| format!("\t{line}")))
+                        .chain(std::iter::once("}".to_string()))
+                        .collect();
+                    return Ok(conversion);
+                }
+                let planned_field = planned_field(planned_model, field_name, field, api_plan);
+                build_field_conversion(&planned_field, &native_fields[index], api_plan, backend)
+                    .map_err(|reason| Error::UnsupportedProtoConversion {
+                        language: Language::Go,
+                        context: format!(
+                            "field `{}.{}`",
+                            planned_model.name, planned_field.authored_name
+                        ),
+                        reason,
+                    })
+            };
+            let mut conversion = build_conversion()?;
+            if let Some(context) = &field.decode_context {
+                // Only converter-backed fields accept a converter selection.
+                if !conversion.from_proto_lines.iter().any(|line| line.contains("cfg")) {
+                    return Err(Error::UnsupportedProtoConversion {
+                        language: Language::Go,
+                        context: format!("field `{}.{field_name}`", planned_model.name),
+                        reason: "a decode context requires a converter-backed payload or failure field".to_string(),
+                    });
+                }
+                conversion.from_proto_lines = std::iter::once("{".to_string())
+                    .chain(std::iter::once(format!("cfg := cfg.WithDecodeContext({context:?})")))
+                    .chain(conversion.from_proto_lines)
                     .chain(std::iter::once("}".to_string()))
                     .collect();
-                return Ok(conversion);
             }
-            let planned_field = planned_field(planned_model, field_name, field, api_plan);
-            build_field_conversion(&planned_field, &native_fields[index], api_plan, backend)
-                .map_err(|reason| Error::UnsupportedProtoConversion {
-                    language: Language::Go,
-                    context: format!(
-                        "field `{}.{}`",
-                        planned_model.name, planned_field.authored_name
-                    ),
-                    reason,
-                })
+            Ok(conversion)
         })
         .collect()
 }
@@ -2709,4 +2762,21 @@ fn render_model_converters(
     }
     output.push_str("\treturn nil\n");
     output.push_str("}\n");
+    if !wire.decode_context_fields.is_empty() {
+        use std::fmt::Write;
+        writeln!(
+            output,
+            "\nfunc {base}VisitDecodeContextFields(message {}, visit func(string, proto.Message)) {{",
+            wire.proto_type,
+        )
+        .unwrap();
+        for (getter, context) in &wire.decode_context_fields {
+            writeln!(
+                output,
+                "\tif field := message.Get{getter}(); field != nil {{ visit({context:?}, field) }}"
+            )
+            .unwrap();
+        }
+        output.push_str("}\n");
+    }
 }
