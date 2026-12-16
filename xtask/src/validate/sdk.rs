@@ -129,8 +129,9 @@ pub(super) fn validate(root: &Path, language: &str, log: &mut ValidationLog) -> 
             &root,
             &checkout.join("temporal-serviceclient/src/main/proto/nexus"),
             "workflow-service.wit",
+            "notification-service.wit",
         )?;
-        return validate_java(&root, &checkout, &binary, &mut runner);
+        return validate_java(&checkout, &binary, &mut runner);
     }
     let core = checkout.join(match language {
         "python" => "temporalio/bridge/sdk-core",
@@ -143,6 +144,7 @@ pub(super) fn validate(root: &Path, language: &str, log: &mut ValidationLog) -> 
         &root,
         &core.join("crates/protos/protos/api_upstream/nexus"),
         "workflow-service.wit",
+        "notification-service.wit",
     )?;
     match language {
         "python" => validate_python(&checkout, &reports, &mut runner),
@@ -152,12 +154,7 @@ pub(super) fn validate(root: &Path, language: &str, log: &mut ValidationLog) -> 
     }
 }
 
-fn validate_java(
-    root: &Path,
-    checkout: &Path,
-    binary: &Path,
-    runner: &mut Runner<'_>,
-) -> Result<()> {
+fn validate_java(checkout: &Path, binary: &Path, runner: &mut Runner<'_>) -> Result<()> {
     runner.run(
         checkout,
         "./gradlew",
@@ -165,30 +162,6 @@ fn validate_java(
             ":temporal-sdk:generateNexusSystemApi",
             &format!("-PnexgenBinary={}", binary.display()),
             "--console=plain",
-        ],
-    )?;
-    runner.run(
-        checkout,
-        &binary.to_string_lossy(),
-        &[
-            "java",
-            &root
-                .join("advanced/sdk/notification-service.wit")
-                .to_string_lossy(),
-            &root.join("advanced/samples/inputs/deps").to_string_lossy(),
-            "--system-nexus",
-            "--support-package",
-            "io.temporal.internal.nexus.system.TemporalModelConverters",
-            "--package-name",
-            "io.temporal.internal.nexus.notifications",
-            "--descriptors",
-            &checkout
-                .join("temporal-serviceclient/build/generated/descriptors/temporal-api.desc")
-                .to_string_lossy(),
-            "--output",
-            &checkout
-                .join("temporal-sdk/src/main/java/io/temporal/internal/nexus/notifications")
-                .to_string_lossy(),
         ],
     )?;
     runner.run(
@@ -205,7 +178,9 @@ fn validate_java(
             "--tests",
             "io.temporal.internal.nexus.system.*",
             "--tests",
-            "io.temporal.internal.nexus.notifications.*",
+            "io.temporal.nexus.NotificationModelsTest",
+            "--tests",
+            "io.temporal.internal.worker.NexusWorkerTest",
             "--tests",
             "io.temporal.internal.payload.storage.ExternalStorageRunnerTest",
             ":temporal-serviceclient:test",
@@ -237,6 +212,7 @@ fn validate_go(
         root,
         &local_api.join("systemnexus"),
         "workflowservice/v1/workflow-service.wit",
+        "notificationservice/v1/notification-service.wit",
     )?;
     runner.run(
         checkout,
@@ -248,33 +224,6 @@ fn validate_go(
         ],
     )?;
     runner.run(checkout, "go", &["run", "./internal/cmd/system-nexus-gen"])?;
-    runner.run(
-        checkout,
-        "nexgen",
-        &[
-            "go",
-            &root
-                .join("advanced/sdk/notification-service.wit")
-                .to_string_lossy(),
-            &root.join("advanced/samples/inputs/deps").to_string_lossy(),
-            "--system-nexus",
-            "--support-package",
-            "go.temporal.io/sdk/internal",
-            "--descriptors",
-            &root
-                .join("advanced/samples/descriptors/temporal_api.bin")
-                .to_string_lossy(),
-            "--output",
-            &checkout.join("internal").to_string_lossy(),
-        ],
-    )?;
-    io_at(
-        checkout,
-        fs::rename(
-            checkout.join("internal/notificationservice_facade.go"),
-            checkout.join("temporalnexus/notificationservice.go"),
-        ),
-    )?;
     runner.run(checkout, "go", &["test", "./temporalnexus"])?;
     runner.run(checkout, "go", &["test", "-run=^$", "./..."])?;
     runner.run(
@@ -470,16 +419,24 @@ impl Runner<'_> {
     }
 }
 
-fn stage_wit(root: &Path, destination: &Path, workflow_path: &str) -> Result<()> {
+fn stage_wit(
+    root: &Path,
+    destination: &Path,
+    workflow_path: &str,
+    notification_path: &str,
+) -> Result<()> {
     let shared = root.join("advanced/samples/inputs");
     io_at(destination, fs::create_dir_all(destination))?;
     let workflow = destination.join(workflow_path);
     let parent = workflow.parent().unwrap();
     io_at(parent, fs::create_dir_all(parent))?;
     copy_file(&root.join("advanced/sdk/workflow-service.wit"), &workflow)?;
+    let notification = destination.join(notification_path);
+    let parent = notification.parent().unwrap();
+    io_at(parent, fs::create_dir_all(parent))?;
     copy_file(
         &root.join("advanced/sdk/notification-service.wit"),
-        &destination.join("notification-service.wit"),
+        &notification,
     )?;
     copy_file(
         &root.join("advanced/sdk/stream-service.wit"),
@@ -588,7 +545,13 @@ mod tests {
         let other = temp.path().join("deps/other/model.wit");
         fs::create_dir_all(other.parent().unwrap()).unwrap();
         fs::write(&other, "upstream").unwrap();
-        stage_wit(&root, temp.path(), "workflow-service.wit").unwrap();
+        stage_wit(
+            &root,
+            temp.path(),
+            "workflow-service.wit",
+            "notification-service.wit",
+        )
+        .unwrap();
         assert!(!stale.exists());
         assert_eq!(read(&other).unwrap(), "upstream");
         assert_eq!(
@@ -604,7 +567,17 @@ mod tests {
             read(&root.join("advanced/sdk/notification-service.wit")).unwrap(),
         );
         let go = temp.path().join("go-wit");
-        stage_wit(&root, &go, "workflowservice/v1/workflow-service.wit").unwrap();
+        stage_wit(
+            &root,
+            &go,
+            "workflowservice/v1/workflow-service.wit",
+            "notificationservice/v1/notification-service.wit",
+        )
+        .unwrap();
+        assert_eq!(
+            read(&go.join("notificationservice/v1/notification-service.wit")).unwrap(),
+            read(&root.join("advanced/sdk/notification-service.wit")).unwrap(),
+        );
         assert_eq!(
             read(&go.join("workflowservice/v1/workflow-service.wit")).unwrap(),
             read(&root.join("advanced/sdk/workflow-service.wit")).unwrap(),
@@ -615,13 +588,7 @@ mod tests {
                 .unwrap(),
         );
         for (language, files) in [
-            (
-                "go",
-                &[
-                    "internal/workflowservice_support.go",
-                    "temporalnexus/notificationservice_test.go",
-                ][..],
-            ),
+            ("go", &["internal/workflowservice_support.go"][..]),
             ("python", &["temporalio/nexus/system/_support.py"][..]),
             (
                 "typescript",
@@ -646,8 +613,6 @@ mod tests {
                 &[
                     "temporal-sdk/src/main/java/io/temporal/internal/nexus/system/TemporalModelConverters.java",
                     "temporal-sdk/src/test/java/io/temporal/workflow/nexus/WorkflowOperationCompilerTest.java",
-                    "temporal-sdk/src/test/java/io/temporal/internal/nexus/notifications/NotificationConversions.java",
-                    "temporal-sdk/src/test/java/io/temporal/internal/nexus/notifications/NotificationServiceTest.java",
                 ][..],
             ),
         ] {

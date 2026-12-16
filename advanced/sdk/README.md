@@ -83,11 +83,12 @@ The SDK submodules under `repos/` record the exact commits used in CI.
 TypeScript uses mainline. These temporary baselines provide capabilities not yet
 available together on the other SDKs' mainlines:
 
-| SDK        | Upstream dependency                                                                                                                                                                           | Required capabilities                                                                    |
-| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| Go         | [#2914](https://github.com/temporalio/sdk-go/pull/2914)                                                                                                                                       | Destination storage routing                                                              |
-| Python     | [#2129](https://github.com/temporalio/sdk-python/pull/2129), atop [#2128](https://github.com/temporalio/sdk-python/pull/2128)                                                                 | Stream models, client and workflow generation, stream runtime, typed client interception |
-| .NET       | [#1060](https://github.com/temporalio/sdk-dotnet/pull/1060), atop [#1056](https://github.com/temporalio/sdk-dotnet/pull/1056) and [#1048](https://github.com/temporalio/sdk-dotnet/pull/1048) | Optional notification context, destination storage routing, interceptor dispatch         |
+| SDK    | Upstream dependency                                                                                                                                                                           | Required capabilities                                                                    |
+| ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| Go     | [#3003](https://github.com/temporalio/sdk-go/pull/3003)                                                                                                                                       | Protobuf-request serialization context lookup                                            |
+| Java   | [#3286](https://github.com/temporalio/sdk-java/pull/3286), atop [#3284](https://github.com/temporalio/sdk-java/pull/3284)                                                                     | Notification models, System Nexus worker decoding                                        |
+| Python | [#2129](https://github.com/temporalio/sdk-python/pull/2129), atop [#2128](https://github.com/temporalio/sdk-python/pull/2128)                                                                 | Stream models, client and workflow generation, stream runtime, typed client interception |
+| .NET   | [#1060](https://github.com/temporalio/sdk-dotnet/pull/1060), atop [#1056](https://github.com/temporalio/sdk-dotnet/pull/1056) and [#1048](https://github.com/temporalio/sdk-dotnet/pull/1048) | Optional notification context, destination storage routing, interceptor dispatch         |
 
 Use mainline once it contains the required SDK changes and consumes the matching
 released nexgen and API definitions. The
@@ -135,13 +136,11 @@ plus the concurrent destination-storage/replay case in
 
 Python also selects `tests/nexus/test_notifications.py` and
 `tests/nexus/test_nexus_handler_callbacks.py`; TypeScript runs
-`packages/common/src/__tests__/test-notification-models.ts`. Go and Java
-generate notification models directly inside the isolated SDK checkout, since
-their native generation commands currently cover only the workflow service. The
-notification tests under `go/temporalnexus/` and
-`java/temporal-sdk/src/test/java/io/temporal/internal/nexus/notifications/`
-exercise generic payloads, raw values, failures, optional source context, and
-wire round trips using the real SDK converters.
+`packages/common/src/__tests__/test-notification-models.ts`. Go runs the native
+`temporalnexus` suite, including `TestNotificationModels`. Java selects
+`NotificationModelsTest` and `NexusWorkerTest`, covering notification round
+trips, payload traversal, and worker decoding of generic notification envelopes
+with and without external storage.
 
 Go runs its canonical integration-test command with `-dev-server`; the other
 suites start their own local server using their SDK's pinned download and
