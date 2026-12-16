@@ -5,12 +5,6 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
-
-### Added
-
-- Generate Go System Nexus registry entries that find an operation's serialization context from its protobuf request. Each Go `@nexus.serialization-context` helper now needs a `<helper>ForProto` function beside it.
-
 ## [0.2.15] - 2026-12-04
 
 ### Added
