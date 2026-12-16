@@ -2695,6 +2695,12 @@ fn render_operation_registry(
     {
         imports.insert(("converter".to_string(), CONVERTER.to_string()));
     }
+    if has_helpers {
+        imports.insert((
+            "proto".to_string(),
+            "google.golang.org/protobuf/proto".to_string(),
+        ));
+    }
     if !package.is_self_import("go.temporal.io/sdk/internal") {
         imports.insert((
             "internal".to_string(),
@@ -2760,9 +2766,18 @@ fn render_operation_registry(
             ));
             let input_type = &operation.input_type;
             if let Some(helper) = operation.serialization_context_expr {
+                let proto_helper = package.function_name_extractor(&format!("{helper}ForProto"));
                 let helper = package.function_name_extractor(helper);
                 output.push_str(&format!(
                     "\t\tSerializationContext: func(request any) {sc} {{\n\t\t\treturn {helper}(request.({input_type}))\n\t\t}},\n"
+                ));
+                let proto_type = operation
+                    .wire_binding
+                    .as_ref()
+                    .expect("operations with context helpers are proto-backed")
+                    .input_proto_type();
+                output.push_str(&format!(
+                    "\t\tProtoRequest: ({proto_type})(nil),\n\t\tProtoSerializationContext: func(request proto.Message) {sc} {{\n\t\t\treturn {proto_helper}(request.({proto_type}))\n\t\t}},\n"
                 ));
             }
             if let Some(helper) = operation.storage_target_expr {

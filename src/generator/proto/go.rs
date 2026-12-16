@@ -769,6 +769,9 @@ pub(in crate::generator) struct RenderedFieldConversion {
 /// proto before/after the SDK call.
 #[derive(Debug)]
 pub(in crate::generator) struct OperationBinding {
+    /// Proto type expression for the request (e.g.
+    /// `"*workflowservice.SignalWithStartWorkflowExecutionRequest"`).
+    input_proto_type: String,
     /// Expression converting the native `request` value to its proto form.
     /// `None` when the request is a generated model carrying a transfer-type
     /// converter -- the SDK then performs the conversion inside the payload
@@ -819,6 +822,10 @@ impl OperationBinding {
                     .resource_return
                     .as_ref()
                     .is_some_and(|resource| resource.requires_data_converter))
+    }
+
+    pub(in crate::generator) fn input_proto_type(&self) -> &str {
+        &self.input_proto_type
     }
 
     pub(in crate::generator) fn requires_fmt(&self) -> bool {
@@ -929,7 +936,7 @@ impl ModelBackend {
                     continue;
                 };
                 let output = operation_output(planned_op, api_plan);
-                let Some((_, input_conv)) =
+                let Some((input_proto_type, input_conv)) =
                     operation_message_binding(&input, &planned_op.name, "input", self)?
                 else {
                     continue;
@@ -1048,6 +1055,7 @@ impl ModelBackend {
                 };
 
                 rendered_op.wire_binding = Some(OperationBinding {
+                    input_proto_type,
                     input_to_proto,
                     output_proto_type,
                     output_model_type,

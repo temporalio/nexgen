@@ -2889,6 +2889,23 @@ def signal_with_start_workflow_serialization_context(
 The referenced helper must be available from the package specified by
 `--support-package`.
 
+Go also needs a `<helper>ForProto` function beside the helper. It takes the
+operation's protobuf request and returns the same serialization context. The
+generated registry entry exposes it as `ProtoSerializationContext`, with
+`ProtoRequest` naming the protobuf request type, so the SDK can find the context
+for a request it only has in protobuf form, without decoding its user payloads.
+
+```go
+func SignalWithStartWorkflowSerializationContextForProto(
+	request *workflowservice.SignalWithStartWorkflowExecutionRequest,
+) converter.WorkflowSerializationContext {
+	return converter.WorkflowSerializationContext{
+		Namespace:  request.GetNamespace(),
+		WorkflowID: request.GetWorkflowId(),
+	}
+}
+```
+
 ---
 
 ### @nexus.storage-target
