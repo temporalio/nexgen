@@ -1902,7 +1902,7 @@ below, such as protobuf bindings, function signatures, and conflicting options.
 | `@nexus.type-parameter`                 | type alias                                                                                    |
 | `@nexus.generic`                        | record                                                                                        |
 | `@nexus.proto-field`                    | record field                                                                                  |
-| `@nexus.decode-context`                 | record field                                                                                  |
+| `@nexus.decode-from-completion-source`  | record field                                                                                  |
 | `@nexus.name`                           | record field                                                                                  |
 | `@nexus.type`                           | record field, type alias, resource                                                            |
 | `@nexus.omit`                           | record field                                                                                  |
@@ -1955,7 +1955,7 @@ annotation order, including by scaffolding commands.
 - `type-parameter` cannot accompany `proto`, `type`, or `function`.
 - Native records, enums, flags, and variants cannot combine `proto` and `type`.
 - Field `omit` cannot accompany `api-omit`, `source`, `type`, `flattened-type`,
-  `function`, `default`, `flatten-in-api`, or `decode-context`.
+  `function`, `default`, `flatten-in-api`, or `decode-from-completion-source`.
 - Field `api-omit` cannot accompany `default`, even with disjoint targets. It
   cannot accompany `source` when their API targets overlap.
 - Field `source` cannot accompany `function`. It cannot accompany `default` when
@@ -1999,7 +1999,7 @@ The catalog currently declares these restrictions:
 | `@nexus.facade`                         | go                   | required                |
 | `@nexus.operations-class`               | dotnet, java         | required                |
 | `@nexus.delay-load-temporalio-workflow` | none                 | required                |
-| `@nexus.decode-context`                 | none                 | required                |
+| `@nexus.decode-from-completion-source`  | none                 | required                |
 | `@nexus.poll`                           | python               | required                |
 | `@nexus.context-propagation`            | go, java             | required                |
 | `@nexus.merge-from-function`            | java                 | not required by catalog |
@@ -2819,22 +2819,21 @@ The method takes the items of that list parameter as positional arguments. See
 
 ---
 
-### @nexus.decode-context
+### @nexus.decode-from-completion-source
 
-Annotate a payload or failure field in a System Nexus record to choose the
-decoder for that field. For a field bound to a protobuf oneof, the same
-selection applies to every case.
+This annotation selects the serialization context of the operation that produced
+the outcome. Use it on a payload or failure field in a System Nexus completion
+notification. The rule applies to every case when the field binds a protobuf
+oneof. Unannotated payload fields use the receiving handler's context.
 
 ```wit
-/// @nexus.decode-context "source-operation"
-result: completion-result,
-/// @nexus.decode-context "receiving-operation"
-source-context: option<payload>,
+/// @nexus.decode-from-completion-source
+%result: completion-result,
 ```
 
-The Go generator uses each named role when decoding the model. It also emits
-field traversal for SDKs that resolve external storage references before model
-decoding. The SDK supplies the converters for those roles at runtime.
+In Go, the generator uses the same rule to decode fields and to identify source
+payloads during external storage reference traversal. The SDK supplies the two
+contexts at runtime.
 
 ---
 

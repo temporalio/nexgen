@@ -1,0 +1,10 @@
+package test:completion-payload-context;
+world system { export api; }
+interface api {
+  /// @nexus.proto "temporal.api.notificationservice.v1.CompletionSource"
+  record completion-source {}
+  record notification {
+    /// @nexus.decode-from-completion-source "mistyped"
+    %result: string,
+  }
+}

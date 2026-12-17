@@ -873,7 +873,7 @@ pub struct RecordFieldSpec<F: TypeFamily = AuthoredFamily> {
     pub doc: Option<F::Text>,
     pub annotation: Option<F::Text>,
     pub flattened_annotation: Option<F::Text>,
-    pub decode_context: Option<String>,
+    pub decode_context: bool,
     pub field_type: TypeSpec<F>,
     pub required: bool,
     pub origin: F::Origin,

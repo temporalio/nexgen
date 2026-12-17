@@ -1156,20 +1156,13 @@ fn build_fields_from_record(
         let omit_directive = directive(&directives, "omit", path, &field_context)?;
         let api_omit_directive = directive(&directives, "api-omit", path, &field_context)?;
         let proto_field_name = record_field_key(field, &directives, path, &field_context)?;
-        let decode_context = directive(&directives, "decode-context", path, &field_context)?
-            .map(|directive| {
-                directive
-                    .value("value")
-                    .filter(|value| !value.is_empty())
-                    .map(ToOwned::to_owned)
-                    .ok_or_else(|| Error::InvalidWitDirective {
-                        path: path.to_path_buf(),
-                        context: field_context.clone(),
-                        directive: "@nexus.decode-context".to_string(),
-                        reason: "expected a non-empty context name".to_string(),
-                    })
-            })
-            .transpose()?;
+        let decode_context = directive(
+            &directives,
+            "decode-from-completion-source",
+            path,
+            &field_context,
+        )?
+        .is_some();
         let function_directive = directive(&directives, "function", path, &field_context)?;
         authored_field_keys.insert(field.name.clone(), proto_field_name.clone());
         let merge_from_function =
@@ -1201,7 +1194,7 @@ fn build_fields_from_record(
                     doc: None,
                     annotation: None,
                     flattened_annotation: None,
-                    decode_context: None,
+                    decode_context: false,
                     field_type,
                     required: false,
                     origin: LanguageFieldPolicies {
@@ -1306,7 +1299,7 @@ fn build_fields_from_record(
                         doc: Some(arg_doc),
                         annotation: None,
                         flattened_annotation: None,
-                        decode_context: None,
+                        decode_context: false,
                         field_type: authored_field_type_for_language(
                             arg_field.field_type,
                             language,

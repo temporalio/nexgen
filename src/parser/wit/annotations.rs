@@ -175,9 +175,9 @@ const CATALOG: &[Annotation] = {
             conflicts: &[],
         },
         Annotation {
-            name: "decode-context",
+            name: "decode-from-completion-source",
             sites: &[Field],
-            keys: &["value"],
+            keys: &[],
             language_keys: &[],
             repeatable: false,
             languages: None,
@@ -217,7 +217,7 @@ const CATALOG: &[Annotation] = {
             languages: None,
             system_nexus: false,
             conflicts: &[
-                Conflict::new("decode-context", &[Field], Any),
+                Conflict::new("decode-from-completion-source", &[Field], Any),
                 Conflict::new("api-omit", &[Field], Any),
                 Conflict::new("source", &[Field], Any),
                 Conflict::new("type", &[Field], Any),

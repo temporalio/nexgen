@@ -2223,7 +2223,7 @@ impl Context<'_> {
                     import: None,
                 }),
                 flattened_annotation: None,
-                decode_context: None,
+                decode_context: false,
                 field_type: TypeSpec::String,
                 required: true,
                 origin: None,

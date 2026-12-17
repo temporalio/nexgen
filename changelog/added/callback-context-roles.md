@@ -1,1 +1,1 @@
-Generate Go System Nexus callback decoding and reference traversal from per-field `@nexus.decode-context` annotations.
+Generate Go completion notification decoding and reference traversal from `@nexus.decode-from-completion-source`.

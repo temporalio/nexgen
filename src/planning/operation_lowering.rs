@@ -244,7 +244,7 @@ fn resource_result_fields(
                     doc: None,
                     annotation: None,
                     flattened_annotation: None,
-                    decode_context: None,
+                    decode_context: false,
                     field_type: TypeSpec::String,
                     required: !wire_has_presence,
                     origin: None,
