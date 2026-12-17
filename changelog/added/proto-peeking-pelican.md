@@ -1,1 +1,0 @@
-Generate Go System Nexus registry entries that find an operation's serialization context from its protobuf request. Each Go `@nexus.serialization-context` helper now needs a `<helper>ForProto` function beside it.

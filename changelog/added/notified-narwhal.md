@@ -1,1 +1,0 @@
-Java System Nexus generation now lists the top-level models of an interface without operations in `system-nexus-roots.txt`. A top-level model is a proto-backed record that no other declared type references. An SDK can then accept a System Nexus envelope that holds one of these models, such as a notification-service request.

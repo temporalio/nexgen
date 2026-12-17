@@ -331,9 +331,9 @@ export const messageTransferTypeConverter =
         if (value.priority === null) {
           violations.push({ path: "priority", reason: "explicit null not allowed" });
         } else {
-          if (
-            !(typeof value.priority === "number" && Number.isInteger(value.priority))
-          ) {
+          if (!(
+            typeof value.priority === "number" && Number.isInteger(value.priority)
+          )) {
             violations.push({ path: "priority", reason: "expected integer" });
           } else {
             if (!Number.isSafeInteger(value.priority)) {

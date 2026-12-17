@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.16] - 2026-12-17
+
+### Added
+
+- Java System Nexus generation now lists the top-level models of an interface without operations in `system-nexus-roots.txt`. A top-level model is a proto-backed record that no other declared type references. An SDK can then accept a System Nexus envelope that holds one of these models, such as a notification-service request.
+- Generate Go System Nexus registry entries that find an operation's serialization context from its protobuf request. Each Go `@nexus.serialization-context` helper now needs a `<helper>ForProto` function beside it.
+
+### Fixed
+
+- Render `@nexus.doc` on Java variants and their cases, including `java` overrides. Java emits Javadoc on the variant class, and on the `Tag` constant and the factory method of each case.
+- Java proto-backed models now reject a missing required oneof or generic payload carrier, and a generic `Payloads` carrier with more than one payload. Encoding a selected oneof case that holds `null` fails unless a generic carrier holds the case value.
+
 ## [0.2.15] - 2026-12-04
 
 ### Added
