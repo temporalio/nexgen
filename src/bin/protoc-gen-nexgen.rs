@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::error::Error;
 use std::io::{self, Read, Write};
 use std::path::PathBuf;
@@ -6,9 +6,10 @@ use std::path::PathBuf;
 use nexgen::descriptors::DescriptorIndex;
 use nexgen::generate_proto_definitions;
 use nexgen::language::Language;
+use nexgen::protobuf::{operation_tags, operation_wire_name, service_tags, service_wire_name};
 use nexgen::spec::{ApiSpec, ExternalTypeSpec, OperationSpec, ServiceSpec, Symbol, TypeSpec};
 use prost::Message;
-use prost_reflect::{DescriptorPool, DynamicMessage, MethodDescriptor, ServiceDescriptor};
+use prost_reflect::{DescriptorPool, MethodDescriptor, ServiceDescriptor};
 use prost_types::FileDescriptorSet;
 use prost_types::compiler::{
     CodeGeneratorResponse,
@@ -25,6 +26,66 @@ struct PluginRequest {
     parameter: Option<String>,
     #[prost(bytes = "bytes", repeated, tag = "15")]
     proto_file: Vec<prost::bytes::Bytes>,
+}
+
+struct PluginOptions {
+    language: Language,
+    services: TagFilter,
+    operations: TagFilter,
+}
+
+impl PluginOptions {
+    fn parse(parameter: &str) -> Result<Self, Box<dyn Error>> {
+        let mut language = None;
+        let mut services = TagFilter::default();
+        let mut operations = TagFilter::default();
+        for option in parameter.split(',').filter(|option| !option.is_empty()) {
+            let (key, value) = option
+                .split_once('=')
+                .ok_or_else(|| format!("expected nexgen plugin option {option} to have a value"))?;
+            let tags = match key {
+                "lang" if value == "go" => {
+                    language = Some(Language::Go);
+                    continue;
+                }
+                "lang" => {
+                    return Err("the nexgen plugin preview requires --nexgen_opt=lang=go".into());
+                }
+                "include-service-tags" => &mut services.include,
+                "exclude-service-tags" => &mut services.exclude,
+                "include-operation-tags" => &mut operations.include,
+                "exclude-operation-tags" => &mut operations.exclude,
+                _ => return Err(format!("unknown nexgen plugin option: {key}").into()),
+            };
+            tags.insert(value.to_owned());
+        }
+        Ok(Self {
+            language: language.ok_or("the nexgen plugin preview requires --nexgen_opt=lang=go")?,
+            services,
+            operations,
+        })
+    }
+
+    fn is_filtering(&self) -> bool {
+        !self.services.is_empty() || !self.operations.is_empty()
+    }
+}
+
+#[derive(Default)]
+struct TagFilter {
+    include: HashSet<String>,
+    exclude: HashSet<String>,
+}
+
+impl TagFilter {
+    fn is_empty(&self) -> bool {
+        self.include.is_empty() && self.exclude.is_empty()
+    }
+
+    fn matches(&self, tags: &[String]) -> bool {
+        (self.include.is_empty() || tags.iter().any(|tag| self.include.contains(tag)))
+            && !tags.iter().any(|tag| self.exclude.contains(tag))
+    }
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -47,10 +108,7 @@ fn main() -> Result<(), Box<dyn Error>> {
 }
 
 fn generate(request: PluginRequest) -> Result<Vec<File>, Box<dyn Error>> {
-    if request.parameter.as_deref() != Some("lang=go") {
-        return Err("the nexgen plugin preview requires --nexgen_opt=lang=go".into());
-    }
-
+    let options = PluginOptions::parse(request.parameter.as_deref().unwrap_or_default())?;
     let mut pool = DescriptorPool::new();
     for file in request.proto_file {
         // protoc sends imports before the files that depend on them.
@@ -67,7 +125,24 @@ fn generate(request: PluginRequest) -> Result<Vec<File>, Box<dyn Error>> {
         let file = pool
             .get_file_by_name(input)
             .ok_or_else(|| format!("missing descriptor for {input}"))?;
-        if file.services().next().is_none() {
+        // Filter before lowering to ApiSpec or reserving Go output names.
+        let selected: Vec<_> = file
+            .services()
+            .filter(|service| {
+                options.services.is_empty() || options.services.matches(&service_tags(service))
+            })
+            .filter_map(|service| {
+                let methods: Vec<_> = service
+                    .methods()
+                    .filter(|method| {
+                        options.operations.is_empty()
+                            || options.operations.matches(&operation_tags(method))
+                    })
+                    .collect();
+                (!methods.is_empty() || !options.is_filtering()).then_some((service, methods))
+            })
+            .collect();
+        if selected.is_empty() {
             continue;
         }
         let source_path = PathBuf::from(input);
@@ -86,7 +161,7 @@ fn generate(request: PluginRequest) -> Result<Vec<File>, Box<dyn Error>> {
             ).into());
         }
         let mut services = Vec::new();
-        for service in file.services() {
+        for (service, methods) in selected {
             let identifier = nexgen::generator::go_field_name(service.name());
             let declaration = format!("{} in {input}", service.full_name());
             if let Some(previous) = service_names.insert(
@@ -98,7 +173,7 @@ fn generate(request: PluginRequest) -> Result<Vec<File>, Box<dyn Error>> {
                 )
                 .into());
             }
-            services.push(service_spec(service)?);
+            services.push(service_spec(service, methods)?);
         }
         let spec = ApiSpec {
             module_path: Default::default(),
@@ -108,8 +183,13 @@ fn generate(request: PluginRequest) -> Result<Vec<File>, Box<dyn Error>> {
             model_scope: None,
             types: Default::default(),
         };
-        let generated =
-            generate_proto_definitions(Language::Go, spec, &descriptors, source_path, &package)?;
+        let generated = generate_proto_definitions(
+            options.language,
+            spec,
+            &descriptors,
+            source_path,
+            &package,
+        )?;
         for (path, source) in generated.files {
             let name = output_dir
                 .join(path)
@@ -130,14 +210,17 @@ fn generate(request: PluginRequest) -> Result<Vec<File>, Box<dyn Error>> {
     Ok(outputs)
 }
 
-fn service_spec(service: ServiceDescriptor) -> Result<ServiceSpec, Box<dyn Error>> {
-    let operations = service
-        .methods()
+fn service_spec(
+    service: ServiceDescriptor,
+    methods: Vec<MethodDescriptor>,
+) -> Result<ServiceSpec, Box<dyn Error>> {
+    let operations = methods
+        .into_iter()
         .map(operation)
         .collect::<Result<Vec<_>, _>>()?;
     Ok(ServiceSpec {
         name: service.name().to_owned(),
-        wire_name: nexus_wire_name(service.options(), "nexus.v1.service", service.full_name()),
+        wire_name: service_wire_name(&service),
         code_name: Default::default(),
         doc: Default::default(),
         namespace: Default::default(),
@@ -153,19 +236,6 @@ fn service_spec(service: ServiceDescriptor) -> Result<ServiceSpec, Box<dyn Error
     })
 }
 
-fn nexus_wire_name(options: DynamicMessage, extension_name: &str, default_name: &str) -> String {
-    let name = options.extensions().find_map(|(extension, value)| {
-        if extension.full_name() != extension_name {
-            return None;
-        }
-        let name = value.as_message()?.get_field_by_name("name")?;
-        name.as_str()
-            .filter(|name| !name.is_empty())
-            .map(str::to_owned)
-    });
-    name.unwrap_or_else(|| default_name.to_owned())
-}
-
 fn operation(method: MethodDescriptor) -> Result<OperationSpec, Box<dyn Error>> {
     if method.is_client_streaming() || method.is_server_streaming() {
         return Err(format!(
@@ -177,7 +247,7 @@ fn operation(method: MethodDescriptor) -> Result<OperationSpec, Box<dyn Error>> 
     Ok(OperationSpec {
         name: method.name().to_owned(),
         code_name: Default::default(),
-        wire_name: nexus_wire_name(method.options(), "nexus.v1.operation", method.name()),
+        wire_name: operation_wire_name(&method),
         experimental: false,
         deprecated: false,
         doc: Default::default(),

@@ -48,7 +48,61 @@ the protobuf package is empty or contains only versions, the Go package is
 `nexusbindings`. Files containing only messages produce no Nexus binding. By
 default, the Nexus service name is the full protobuf service name (for example,
 `approvals.v1.ApprovalService`), and each operation uses its RPC method name
-(for example, `GetApprovalStatus`). Import `nexus/v1/options.proto` and set
-`(nexus.v1.service).name` or `(nexus.v1.operation).name` to override the
-corresponding wire name. For a worker registered under a short service name, set
-the service option to that exact name.
+(for example, `GetApprovalStatus`). Import `nexusannotations/v1/options.proto`
+and set `(nexusannotations.v1.service).name` or
+`(nexusannotations.v1.operation).name` to override the corresponding wire name.
+For a worker registered under a short service name, set the service option to
+that exact name. The earlier `nexus.v1` annotations also work.
+
+## Generate a subset of services and operations
+
+Use the
+[Nexus protobuf annotations](https://github.com/nexus-rpc/nexus-proto-annotations)
+to tag services and RPCs. With Buf, add `buf.build/nexus-rpc/nexusannotations`
+to the contract's `buf.yaml` dependencies and run `buf dep update` to resolve
+the import.
+
+```proto
+syntax = "proto3";
+
+package approvals.v1;
+
+import "messages/v1/approval_messages.proto";
+import "nexusannotations/v1/options.proto";
+
+service ApprovalService {
+  option (nexusannotations.v1.service).tags = "public";
+
+  rpc GetApprovalStatus(messages.v1.GetApprovalStatusRequest)
+      returns (messages.v1.GetApprovalStatusResponse) {
+    option (nexusannotations.v1.operation).tags = "read";
+  }
+}
+```
+
+Set filters on the nexgen plugin entry in `buf.gen.yaml`. Use a dedicated output
+directory when generating different subsets.
+
+```yaml
+version: v2
+plugins:
+  - local: protoc-gen-nexgen
+    out: gen/public
+    opt:
+      - lang=go
+      - include-service-tags=public
+      - exclude-service-tags=experimental
+      - include-operation-tags=read
+      - include-operation-tags=audit
+      - exclude-operation-tags=internal
+```
+
+Each include list accepts any matching tag. Exclusion takes precedence, and the
+service and operation filters each match tags on their own declarations. Here a
+service needs `public`, then its RPC needs `read` or `audit`. A service with
+`experimental` or an RPC with `internal` is omitted. If filtering leaves a
+service with zero RPCs, nexgen omits that service. With no filter options,
+nexgen generates all declared services and RPCs as before.
+
+With `protoc`, pass each filter as its own `--nexgen_opt`, for example
+`--nexgen_opt=include-operation-tags=read`. Repeat the option for more tags.

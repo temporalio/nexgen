@@ -8,6 +8,7 @@ pub mod json_schema;
 pub mod language;
 pub mod nexgen_config;
 pub mod parser;
+pub mod protobuf;
 pub mod spec;
 
 use std::fs;
