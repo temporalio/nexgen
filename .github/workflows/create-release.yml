@@ -15,9 +15,13 @@ jobs:
     name: Validate
     uses: ./.github/workflows/ci.yml
 
+  sdk-compatibility:
+    name: SDK compatibility
+    uses: ./.github/workflows/sdk-compatibility.yml
+
   create-draft:
     name: Create draft release
-    needs: validate
+    needs: [validate, sdk-compatibility]
     runs-on: ubuntu-latest
     permissions:
       contents: write
