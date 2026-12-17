@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import com.fasterxml.jackson.core.type.TypeReference;
 import io.temporal.api.common.v1.Payload;
 import io.temporal.common.converter.DataConverter;
-import io.temporal.common.converter.DataConverterException;
 import io.temporal.common.converter.DefaultDataConverter;
 import io.temporal.internal.nexus.system.SystemNexusConverterContext;
 import java.lang.reflect.ParameterizedType;
@@ -41,8 +40,8 @@ final class SdkConversions {
     return withUserConverter(() -> CONVERTER.fromPayload(payload, raw, type));
   }
 
-  /** Returns the exception from a generated converter. The SDK wraps it in its own exception. */
+  /** Returns the exception from a generated converter. The SDK does not wrap this exception. */
   static Throwable conversionFailure(Executable action) {
-    return assertThrows(DataConverterException.class, action).getCause();
+    return assertThrows(RuntimeException.class, action);
   }
 }
