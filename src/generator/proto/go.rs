@@ -20,10 +20,26 @@ use crate::generator::go::{
     PlannedOperationResourceReturn, PlannedScalarType, PlannedTypeInfo, PlannedValueType,
     RenderedField, RenderedModel, RenderedService, go_authored_type_annotation,
     go_declaration_name, go_field_name, go_replacement_type_name, go_unexported_name,
-    operation_output, planned_field, planned_field_kind, planned_message_type,
+    operation_output, planned_field, planned_field_kind, planned_message_type, planned_value_type,
     public_default_punning_zero_for_field, record_for_model_key, render_operation_execution,
-    render_operation_future_adapter, resolve_resource_field_kind, split_go_type_decl_name,
+    render_operation_future_adapter, render_service_definition, resolve_resource_field_kind,
+    split_go_type_decl_name,
 };
+
+/// Go callers qualify bindings with the protobuf domain, even when the source
+/// lives in a version directory or is named service.proto.
+pub fn go_proto_binding_package(proto_package: &str) -> String {
+    static VERSION: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(r"^v[0-9]+(?:(?:alpha|beta)[0-9]+)?$").expect("valid version pattern")
+    });
+    match proto_package
+        .rsplit('.')
+        .find(|part| !part.is_empty() && !VERSION.is_match(part))
+    {
+        Some(domain) => format!("{}nexus", domain.to_ascii_lowercase()),
+        None => "nexusbindings".to_owned(),
+    }
+}
 
 #[derive(Debug, Default)]
 pub(in crate::generator) struct ModelFragments;
@@ -106,6 +122,7 @@ pub(in crate::generator) type GoConversionResult<T> = std::result::Result<T, Str
 pub(in crate::generator) struct ModelBackend {
     package: GoPackageContext,
     support_package: Option<String>,
+    operation_references: bool,
     imports: RefCell<GoImportCollector>,
     proto_models: BTreeMap<String, PlannedTypeInfo>,
     /// Final local type identifiers, populated after Go visibility is applied.
@@ -122,6 +139,7 @@ impl ModelBackend {
     pub(in crate::generator) fn new(
         package: GoPackageContext,
         support_package: Option<String>,
+        operation_references: bool,
     ) -> Self {
         let mut imports = GoImportCollector::default();
         // Generated code uses fixed SDK and standard-library import names.
@@ -148,9 +166,13 @@ impl ModelBackend {
         if support_package.is_some() {
             imports.used_aliases.insert("support".to_string());
         }
+        if operation_references {
+            imports.used_aliases.insert("nexus".to_owned());
+        }
         Self {
             package,
             support_package,
+            operation_references,
             imports: RefCell::new(imports),
             proto_models: BTreeMap::new(),
             model_names: BTreeMap::new(),
@@ -195,6 +217,31 @@ impl ModelBackend {
     pub(in crate::generator) fn support_converter(&self, name: String) -> String {
         self.register_support_import();
         self.package.support_reference(&name)
+    }
+
+    pub(in crate::generator) fn renders_operation_references(&self) -> bool {
+        self.operation_references
+    }
+
+    pub(in crate::generator) fn render_operation_references(
+        &self,
+        plan: &PlannedSpec,
+    ) -> Result<String> {
+        let mut definitions = String::new();
+        for service in &plan.services {
+            render_service_definition(&mut definitions, service, |ty| {
+                let Some(ty) = ty else {
+                    return Ok("nexus.NoValue".to_owned());
+                };
+                self.value_proto_type(&planned_value_type(ty, plan))
+                    .map_err(|reason| Error::UnsupportedType {
+                        language: crate::language::Language::Go,
+                        context: service.name.clone(),
+                        reason,
+                    })
+            })?;
+        }
+        Ok(definitions)
     }
 
     pub(in crate::generator) fn message_proto_type(

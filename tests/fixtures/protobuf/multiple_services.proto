@@ -1,0 +1,16 @@
+syntax = "proto3";
+package status.v1;
+
+import "google/protobuf/empty.proto";
+import "messages/v1/approval_messages.proto";
+import "service_name.proto";
+
+service ReviewService {
+  option (nexus.v1.service).name = "reviews";
+  rpc GetStatus(messages.v1.GetApprovalStatusRequest)
+      returns (messages.v1.GetApprovalStatusResponse);
+}
+
+service QueueService {
+  rpc GetStatus(google.protobuf.Empty) returns (google.protobuf.Empty);
+}
