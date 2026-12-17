@@ -2322,9 +2322,9 @@ export const settingsTransferTypeConverter =
         if (value.fontSize === null) {
           violations.push({ path: "fontSize", reason: "explicit null not allowed" });
         } else {
-          if (!(
-            typeof value.fontSize === "number" && Number.isInteger(value.fontSize)
-          )) {
+          if (
+            !(typeof value.fontSize === "number" && Number.isInteger(value.fontSize))
+          ) {
             violations.push({ path: "fontSize", reason: "expected integer" });
           } else {
             if (!Number.isSafeInteger(value.fontSize)) {
@@ -3144,10 +3144,12 @@ export const showcaseTransferTypeConverter =
           Number.isSafeInteger(raw["idOrName"])
         ) {
           idOrName = raw["idOrName"] as number;
-          if (!(
-            typeof (idOrName as number) === "number" &&
-            Number.isInteger(idOrName as number)
-          )) {
+          if (
+            !(
+              typeof (idOrName as number) === "number" &&
+              Number.isInteger(idOrName as number)
+            )
+          ) {
             violations.push({ path: "idOrName", reason: "expected integer" });
           } else {
             if (!Number.isSafeInteger(idOrName as number)) {
@@ -3200,9 +3202,9 @@ export const showcaseTransferTypeConverter =
           Number.isSafeInteger(raw["mode"])
         ) {
           mode = raw["mode"] as number;
-          if (!(
-            typeof (mode as number) === "number" && Number.isInteger(mode as number)
-          )) {
+          if (
+            !(typeof (mode as number) === "number" && Number.isInteger(mode as number))
+          ) {
             violations.push({ path: "mode", reason: "expected integer" });
           } else {
             if (!Number.isSafeInteger(mode as number)) {
@@ -5151,9 +5153,9 @@ export const showcaseTransferTypeConverter =
         if (value.priority === null) {
           violations.push({ path: "priority", reason: "explicit null not allowed" });
         } else {
-          if (!(
-            typeof value.priority === "number" && Number.isInteger(value.priority)
-          )) {
+          if (
+            !(typeof value.priority === "number" && Number.isInteger(value.priority))
+          ) {
             violations.push({ path: "priority", reason: "expected integer" });
           } else {
             if (!Number.isSafeInteger(value.priority)) {
@@ -5393,10 +5395,12 @@ export const showcaseTransferTypeConverter =
             typeof value.idOrName === "number" &&
             Number.isSafeInteger(value.idOrName)
           ) {
-            if (!(
-              typeof (value.idOrName as number) === "number" &&
-              Number.isInteger(value.idOrName as number)
-            )) {
+            if (
+              !(
+                typeof (value.idOrName as number) === "number" &&
+                Number.isInteger(value.idOrName as number)
+              )
+            ) {
               violations.push({ path: "idOrName", reason: "expected integer" });
             } else {
               if (!Number.isSafeInteger(value.idOrName as number)) {
@@ -5437,10 +5441,12 @@ export const showcaseTransferTypeConverter =
             }
           }
           if (typeof value.mode === "number" && Number.isSafeInteger(value.mode)) {
-            if (!(
-              typeof (value.mode as number) === "number" &&
-              Number.isInteger(value.mode as number)
-            )) {
+            if (
+              !(
+                typeof (value.mode as number) === "number" &&
+                Number.isInteger(value.mode as number)
+              )
+            ) {
               violations.push({ path: "mode", reason: "expected integer" });
             } else {
               if (!Number.isSafeInteger(value.mode as number)) {
@@ -6296,10 +6302,12 @@ export const showcaseTransferTypeConverter =
       }
       if (value.nullableCount !== undefined) {
         if (value.nullableCount !== null) {
-          if (!(
-            typeof value.nullableCount === "number" &&
-            Number.isInteger(value.nullableCount)
-          )) {
+          if (
+            !(
+              typeof value.nullableCount === "number" &&
+              Number.isInteger(value.nullableCount)
+            )
+          ) {
             violations.push({ path: "nullableCount", reason: "expected integer" });
           } else {
             if (!Number.isSafeInteger(value.nullableCount)) {
@@ -7340,9 +7348,9 @@ export const showcaseSegmentsItemTransferTypeConverter =
         }
       }
       if (typeof value === "number" && Number.isSafeInteger(value)) {
-        if (!(
-          typeof (value as number) === "number" && Number.isInteger(value as number)
-        )) {
+        if (
+          !(typeof (value as number) === "number" && Number.isInteger(value as number))
+        ) {
           violations.push({ path: "", reason: "expected integer" });
         } else {
           if (!Number.isSafeInteger(value as number)) {
