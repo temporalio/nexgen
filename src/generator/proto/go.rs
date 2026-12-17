@@ -12,7 +12,7 @@ use crate::planning::{
     PlannedFamily, PlannedProtoType, PlannedResource, PlannedResourceField, PlannedSpec,
     PlannedType, PlannedWireFieldBinding,
 };
-use crate::spec::{ExternalTypeSpec, FieldPolicy, RecordSpec};
+use crate::spec::{DecodeContextRole, ExternalTypeSpec, FieldPolicy, RecordSpec};
 
 use crate::generator::go::{
     GoPackageContext, GoVisibility, OperationExecution, PlannedEnumType, PlannedFieldKind,
@@ -751,7 +751,8 @@ pub(in crate::generator) struct RenderedModelWire {
     /// Field conversions in rendered model field order, sourced fields last.
     pub(in crate::generator) field_conversions: Vec<RenderedFieldConversion>,
     /// Protobuf getters and context roles used when visiting payload references.
-    decode_context_fields: Vec<(String, String)>,
+    source_payload_getters: Vec<String>,
+    source_descriptor_getter: Option<String>,
 }
 
 /// Per-field proto conversion metadata, carrying the lines/expressions needed
@@ -898,43 +899,71 @@ impl ModelBackend {
                 None => Vec::new(),
             };
 
-            let decode_context_fields = planned_record
-                .map(|model| {
-                    model
-                        .model_fields()
-                        .filter_map(|(_, field)| {
-                            Some((
-                                field.decode_context.as_ref()?,
-                                field.data.wire_binding.as_ref()?,
-                            ))
-                        })
-                        .flat_map(|(context, binding)| {
-                            let names: Vec<&str> = match binding {
-                                PlannedWireFieldBinding::Value { wire_name, .. } => vec![wire_name],
-                                PlannedWireFieldBinding::VariantMembers { members, .. } => members
+            let mut source_payload_getters = Vec::new();
+            let mut source_descriptor_getter = None;
+            if let Some(model) = planned_record {
+                for (_, field) in model.model_fields() {
+                    match (&field.decode_context, &field.data.wire_binding) {
+                        (
+                            Some(DecodeContextRole::SourcePayload),
+                            Some(PlannedWireFieldBinding::Value { wire_name, .. }),
+                        ) => {
+                            source_payload_getters.push(go_proto_field_name(wire_name));
+                        }
+                        (
+                            Some(DecodeContextRole::SourcePayload),
+                            Some(PlannedWireFieldBinding::VariantMembers { members, .. }),
+                        ) => {
+                            source_payload_getters.extend(
+                                members
                                     .iter()
-                                    .map(|member| member.wire_name.as_str())
-                                    .collect(),
-                            };
-                            names
-                                .into_iter()
-                                .map(|name| (go_proto_field_name(name), context.clone()))
-                        })
-                        .collect::<Vec<_>>()
-                })
-                .unwrap_or_default();
-            if !decode_context_fields.is_empty() {
+                                    .map(|member| go_proto_field_name(&member.wire_name)),
+                            );
+                        }
+                        (
+                            Some(DecodeContextRole::SourceDescriptor),
+                            Some(PlannedWireFieldBinding::Value { wire_name, .. }),
+                        ) => {
+                            source_descriptor_getter = Some(go_proto_field_name(wire_name));
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            if !source_payload_getters.is_empty() || source_descriptor_getter.is_some() {
                 self.imports.borrow_mut().by_path.insert(
                     "google.golang.org/protobuf/proto".to_string(),
                     "proto".to_string(),
                 );
+            }
+            if source_descriptor_getter.is_some()
+                && let Some(model) = planned_record
+            {
+                for (name, field) in model.model_fields() {
+                    if field.decode_context.is_none()
+                        && field
+                            .data
+                            .wire_binding
+                            .as_ref()
+                            .is_some_and(wire_field_carries_user_payload)
+                    {
+                        return Err(Error::UnsupportedProtoConversion {
+                            language: Language::Go,
+                            context: format!("field `{}.{name}`", model.name),
+                            reason:
+                                "declare a source or receiver context for this callback payload"
+                                    .to_string(),
+                        });
+                    }
+                }
             }
             self.set_model_wire(
                 full_name,
                 RenderedModelWire {
                     proto_type,
                     field_conversions,
-                    decode_context_fields,
+                    source_payload_getters,
+                    source_descriptor_getter,
                 },
             );
         }
@@ -1092,6 +1121,25 @@ impl ModelBackend {
             }
         }
         Ok(())
+    }
+}
+
+fn wire_field_carries_user_payload(binding: &PlannedWireFieldBinding) -> bool {
+    fn is_payload_or_failure(ty: &PlannedType) -> bool {
+        if is_proto_generic_carrier(ty) {
+            return true;
+        }
+        matches!(
+            ty.validation_type(),
+            PlannedType::External(ExternalTypeSpec::Proto(PlannedProtoType::Message(message)))
+                if message.proto.full_name == "temporal.api.failure.v1.Failure"
+        )
+    }
+    match binding {
+        PlannedWireFieldBinding::Value { wire_type, .. } => is_payload_or_failure(wire_type),
+        PlannedWireFieldBinding::VariantMembers { members, .. } => members
+            .iter()
+            .any(|member| is_payload_or_failure(&member.wire_type)),
     }
 }
 
@@ -1855,7 +1903,7 @@ fn build_field_conversions(
                     })
             };
             let mut conversion = build_conversion()?;
-            if let Some(context) = &field.decode_context {
+            if matches!(field.decode_context, Some(DecodeContextRole::SourcePayload | DecodeContextRole::ReceiverPayload)) {
                 // Only converter-backed fields accept a converter selection.
                 if !conversion.from_proto_lines.iter().any(|line| line.contains("cfg")) {
                     return Err(Error::UnsupportedProtoConversion {
@@ -1864,11 +1912,11 @@ fn build_field_conversions(
                         reason: "a decode context requires a converter-backed payload or failure field".to_string(),
                     });
                 }
-                conversion.from_proto_lines = std::iter::once("{".to_string())
-                    .chain(std::iter::once(format!("cfg := cfg.WithDecodeContext({context:?})")))
-                    .chain(conversion.from_proto_lines)
-                    .chain(std::iter::once("}".to_string()))
-                    .collect();
+                if field.decode_context == Some(DecodeContextRole::SourcePayload) {
+                    conversion.from_proto_lines.insert(0, "cfg := cfg.WithSourceDecodeContext()".to_string());
+                    conversion.from_proto_lines.insert(0, "{".to_string());
+                    conversion.from_proto_lines.push("}".to_string());
+                }
             }
             Ok(conversion)
         })
@@ -2762,21 +2810,29 @@ fn render_model_converters(
     }
     output.push_str("\treturn nil\n");
     output.push_str("}\n");
-    if !wire.decode_context_fields.is_empty() {
-        use std::fmt::Write;
+    use std::fmt::Write;
+    if !wire.source_payload_getters.is_empty() {
         writeln!(
             output,
-            "\nfunc {base}VisitDecodeContextFields(message {}, visit func(string, proto.Message)) {{",
+            "\nfunc {base}VisitSourcePayloadFields(message {}, visit func(proto.Message)) {{",
             wire.proto_type,
         )
         .unwrap();
-        for (getter, context) in &wire.decode_context_fields {
+        for getter in &wire.source_payload_getters {
             writeln!(
                 output,
-                "\tif field := message.Get{getter}(); field != nil {{ visit({context:?}, field) }}"
+                "\tif field := message.Get{getter}(); field != nil {{ visit(field) }}"
             )
             .unwrap();
         }
         output.push_str("}\n");
+    }
+    if let Some(getter) = &wire.source_descriptor_getter {
+        writeln!(
+            output,
+            "\nfunc {base}CompletionSource(message {}) proto.Message {{ return message.Get{getter}() }}",
+            wire.proto_type,
+        )
+        .unwrap();
     }
 }

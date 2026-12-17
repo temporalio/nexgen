@@ -1,0 +1,12 @@
+package test:completion-payload-context;
+world system { export api; }
+interface api {
+  /// @nexus.proto "temporal.api.notificationservice.v1.CompletionSource"
+  record completion-source {}
+  /// @nexus.completion-payload-contexts descriptor="source" source-payloads="result" receiver-payloads="caller-data"
+  record notification {
+    source: string,
+    %result: string,
+    caller-data: string,
+  }
+}

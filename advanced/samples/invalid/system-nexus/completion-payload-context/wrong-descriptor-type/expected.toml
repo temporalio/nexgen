@@ -1,0 +1,5 @@
+system_nexus = true
+
+[error]
+kind = "invalid-wit-directive"
+contains = ["descriptor field `source` must bind to CompletionSource"]

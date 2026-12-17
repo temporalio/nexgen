@@ -887,7 +887,7 @@ fn build_wit_record_spec(
         .map(directive_language_string)
         .unwrap_or_default();
     let proto_backed = directive(&directives, "proto", path, &context)?.is_some();
-    let (doc, fields) = build_fields_from_record(
+    let (doc, mut fields) = build_fields_from_record(
         resolve,
         type_def.owner,
         record,
@@ -897,6 +897,10 @@ fn build_wit_record_spec(
         &context,
         language,
     )?;
+
+    if let Some(rule) = directive(&directives, "completion-payload-contexts", path, &context)? {
+        apply_completion_payload_contexts(resolve, record, &mut fields, rule, path, &context)?;
+    }
 
     Ok(Some(RecordSpec {
         name: type_name.to_upper_camel_case(),
@@ -915,6 +919,89 @@ fn build_wit_record_spec(
         fields,
         data: (),
     }))
+}
+
+fn apply_completion_payload_contexts(
+    resolve: &Resolve,
+    record: &Record,
+    fields: &mut indexmap::IndexMap<String, RecordFieldSpec>,
+    rule: &Directive,
+    path: &Path,
+    context: &str,
+) -> Result<()> {
+    let invalid = |reason: String| Error::InvalidWitDirective {
+        path: path.to_path_buf(),
+        context: context.to_string(),
+        directive: "@nexus.completion-payload-contexts".to_string(),
+        reason,
+    };
+    let descriptor = rule
+        .value("descriptor")
+        .ok_or_else(|| invalid("missing `descriptor`".to_string()))?;
+    let mut selected_fields = BTreeSet::new();
+    for (key, names, role) in [
+        (
+            "descriptor",
+            descriptor,
+            DecodeContextRole::SourceDescriptor,
+        ),
+        (
+            "source-payloads",
+            rule.value("source-payloads")
+                .ok_or_else(|| invalid("missing `source-payloads`".to_string()))?,
+            DecodeContextRole::SourcePayload,
+        ),
+        (
+            "receiver-payloads",
+            rule.value("receiver-payloads").unwrap_or(""),
+            DecodeContextRole::ReceiverPayload,
+        ),
+    ] {
+        if role == DecodeContextRole::ReceiverPayload && names.is_empty() {
+            continue;
+        }
+        for name in names.split(',').map(str::trim) {
+            if !selected_fields.insert(name) {
+                return Err(invalid(format!(
+                    "field `{name}` is assigned multiple roles"
+                )));
+            }
+            let field = record
+                .fields
+                .iter()
+                .find(|field| field.name == name)
+                .ok_or_else(|| invalid(format!("unknown field `{name}` for `{key}`")))?;
+            let field_docs = parse_directives(field.docs.contents.as_deref(), path, context)?;
+            if directive(&field_docs, "omit", path, context)?.is_some() {
+                return Err(invalid(format!("field `{name}` is omitted")));
+            }
+            if role == DecodeContextRole::SourceDescriptor {
+                let mut ty = &field.ty;
+                while let Type::Id(id) = ty {
+                    match &resolve.types[*id].kind {
+                        TypeDefKind::Option(inner) | TypeDefKind::Type(inner) => ty = inner,
+                        _ => break,
+                    }
+                }
+                if find_proto_name_for_type(resolve, ty, path, context)?.as_deref()
+                    != Some("temporal.api.notificationservice.v1.CompletionSource")
+                {
+                    return Err(invalid(format!(
+                        "descriptor field `{name}` must bind to CompletionSource"
+                    )));
+                }
+            }
+            let field_key = record_field_key(field, &field_docs, path, context)?;
+            fields
+                .get_mut(&field_key)
+                .expect("record field lowered")
+                .decode_context = Some(role);
+        }
+        if role == DecodeContextRole::SourceDescriptor && selected_fields.len() != 1 {
+            return Err(invalid("expected exactly one descriptor field".to_string()));
+        }
+    }
+    Ok(())
 }
 
 fn record_generic_parameters(
@@ -1156,20 +1243,6 @@ fn build_fields_from_record(
         let omit_directive = directive(&directives, "omit", path, &field_context)?;
         let api_omit_directive = directive(&directives, "api-omit", path, &field_context)?;
         let proto_field_name = record_field_key(field, &directives, path, &field_context)?;
-        let decode_context = directive(&directives, "decode-context", path, &field_context)?
-            .map(|directive| {
-                directive
-                    .value("value")
-                    .filter(|value| !value.is_empty())
-                    .map(ToOwned::to_owned)
-                    .ok_or_else(|| Error::InvalidWitDirective {
-                        path: path.to_path_buf(),
-                        context: field_context.clone(),
-                        directive: "@nexus.decode-context".to_string(),
-                        reason: "expected a non-empty context name".to_string(),
-                    })
-            })
-            .transpose()?;
         let function_directive = directive(&directives, "function", path, &field_context)?;
         authored_field_keys.insert(field.name.clone(), proto_field_name.clone());
         let merge_from_function =
@@ -1275,7 +1348,7 @@ fn build_fields_from_record(
                 doc: field_doc,
                 annotation,
                 flattened_annotation,
-                decode_context,
+                decode_context: None,
                 field_type,
                 required,
                 origin,

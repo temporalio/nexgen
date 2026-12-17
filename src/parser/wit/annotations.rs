@@ -175,14 +175,14 @@ const CATALOG: &[Annotation] = {
             conflicts: &[],
         },
         Annotation {
-            name: "decode-context",
-            sites: &[Field],
-            keys: &["value"],
+            name: "completion-payload-contexts",
+            sites: &[Record],
+            keys: &["descriptor", "source-payloads", "receiver-payloads"],
             language_keys: &[],
             repeatable: false,
             languages: None,
             system_nexus: true,
-            conflicts: &[Conflict::new("omit", &[Field], Any)],
+            conflicts: &[],
         },
         Annotation {
             name: "name",
@@ -217,7 +217,6 @@ const CATALOG: &[Annotation] = {
             languages: None,
             system_nexus: false,
             conflicts: &[
-                Conflict::new("decode-context", &[Field], Any),
                 Conflict::new("api-omit", &[Field], Any),
                 Conflict::new("source", &[Field], Any),
                 Conflict::new("type", &[Field], Any),

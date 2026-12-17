@@ -1,0 +1,5 @@
+system_nexus = true
+
+[error]
+kind = "invalid-wit-directive"
+contains = ["unknown field `typo` for `source-payloads`"]

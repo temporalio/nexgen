@@ -1,0 +1,5 @@
+system_nexus = true
+
+[error]
+kind = "invalid-wit-directive"
+contains = ["field `result` is assigned multiple roles"]

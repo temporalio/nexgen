@@ -873,7 +873,7 @@ pub struct RecordFieldSpec<F: TypeFamily = AuthoredFamily> {
     pub doc: Option<F::Text>,
     pub annotation: Option<F::Text>,
     pub flattened_annotation: Option<F::Text>,
-    pub decode_context: Option<String>,
+    pub decode_context: Option<DecodeContextRole>,
     pub field_type: TypeSpec<F>,
     pub required: bool,
     pub origin: F::Origin,
@@ -882,6 +882,14 @@ pub struct RecordFieldSpec<F: TypeFamily = AuthoredFamily> {
     pub function: Option<FunctionFieldSpec<F>>,
     pub merge_from_function: Option<FunctionMergeSpec>,
     pub data: F::FieldData,
+}
+
+/// How a field participates in decoding a completion notification.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DecodeContextRole {
+    SourcePayload,
+    ReceiverPayload,
+    SourceDescriptor,
 }
 
 /// Merge a field's explicit value with metadata obtained from another callable field.

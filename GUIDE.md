@@ -1902,7 +1902,7 @@ below, such as protobuf bindings, function signatures, and conflicting options.
 | `@nexus.type-parameter`                 | type alias                                                                                    |
 | `@nexus.generic`                        | record                                                                                        |
 | `@nexus.proto-field`                    | record field                                                                                  |
-| `@nexus.decode-context`                 | record field                                                                                  |
+| `@nexus.completion-payload-contexts`    | record                                                                                        |
 | `@nexus.name`                           | record field                                                                                  |
 | `@nexus.type`                           | record field, type alias, resource                                                            |
 | `@nexus.omit`                           | record field                                                                                  |
@@ -1955,7 +1955,7 @@ annotation order, including by scaffolding commands.
 - `type-parameter` cannot accompany `proto`, `type`, or `function`.
 - Native records, enums, flags, and variants cannot combine `proto` and `type`.
 - Field `omit` cannot accompany `api-omit`, `source`, `type`, `flattened-type`,
-  `function`, `default`, `flatten-in-api`, or `decode-context`.
+  `function`, `default`, or `flatten-in-api`.
 - Field `api-omit` cannot accompany `default`, even with disjoint targets. It
   cannot accompany `source` when their API targets overlap.
 - Field `source` cannot accompany `function`. It cannot accompany `default` when
@@ -1999,7 +1999,7 @@ The catalog currently declares these restrictions:
 | `@nexus.facade`                         | go                   | required                |
 | `@nexus.operations-class`               | dotnet, java         | required                |
 | `@nexus.delay-load-temporalio-workflow` | none                 | required                |
-| `@nexus.decode-context`                 | none                 | required                |
+| `@nexus.completion-payload-contexts`    | none                 | required                |
 | `@nexus.poll`                           | python               | required                |
 | `@nexus.context-propagation`            | go, java             | required                |
 | `@nexus.merge-from-function`            | java                 | not required by catalog |
@@ -2819,22 +2819,22 @@ The method takes the items of that list parameter as positional arguments. See
 
 ---
 
-### @nexus.decode-context
+### @nexus.completion-payload-contexts
 
-Annotate a payload or failure field in a System Nexus record to choose the
-decoder for that field. For a field bound to a protobuf oneof, the same
-selection applies to every case.
+In a System Nexus completion notification, declare the descriptor field and
+which payload fields use the source and receiving contexts. The descriptor must
+bind to `CompletionSource`. A field that binds a protobuf oneof has one context
+for all of its cases.
 
 ```wit
-/// @nexus.decode-context "source-operation"
-result: completion-result,
-/// @nexus.decode-context "receiving-operation"
-source-context: option<payload>,
+/// @nexus.completion-payload-contexts descriptor="source"
+///   source-payloads="result" receiver-payloads="source-context"
+record on-complete-request { /* fields omitted */ }
 ```
 
-The Go generator uses each named role when decoding the model. It also emits
-field traversal for SDKs that resolve external storage references before model
-decoding. The SDK supplies the converters for those roles at runtime.
+Go generation checks the directly bound payload, failure and oneof fields in
+this declaration. It uses the same routing for model decoding and for external
+storage reference traversal. The SDK supplies the two contexts at runtime.
 
 ---
 
