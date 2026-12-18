@@ -991,8 +991,14 @@ impl GoPackageContext {
             .expression
     }
 
-    pub(in crate::generator) fn new_transfer_type_converter(&self) -> String {
-        let symbol = if crate::nexgen_config::current().system_nexus {
+    /// Returns the constructor for a model's transfer-type converter. Only a
+    /// converter whose callbacks read the System Nexus context needs the System
+    /// Nexus constructor.
+    pub(in crate::generator) fn new_transfer_type_converter(
+        &self,
+        uses_system_nexus_context: bool,
+    ) -> String {
+        let symbol = if uses_system_nexus_context {
             SdkSymbol::NewSystemNexusTransferTypeConverter
         } else {
             SdkSymbol::NewTransferTypeConverter
@@ -6930,8 +6936,12 @@ mod tests {
             workflow_interceptors: false,
         };
         assert_eq!(
-            package.new_transfer_type_converter(),
+            package.new_transfer_type_converter(true),
             "NewSystemNexusTransferTypeConverter"
+        );
+        assert_eq!(
+            package.new_transfer_type_converter(false),
+            "NewTransferTypeConverter"
         );
         assert_eq!(package.system_nexus_context_type(), "SystemNexusContext");
         assert_eq!(
@@ -6949,8 +6959,12 @@ mod tests {
             workflow_interceptors: false,
         };
         assert_eq!(
-            package.new_transfer_type_converter(),
+            package.new_transfer_type_converter(true),
             "commonconverter.NewSystemNexusTransferTypeConverter"
+        );
+        assert_eq!(
+            package.new_transfer_type_converter(false),
+            "converter.NewTransferTypeConverter"
         );
         assert_eq!(package.workflow_context_type(), "Context");
         assert_eq!(

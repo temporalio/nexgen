@@ -98,8 +98,7 @@ public final class NamespaceInfo {
     }
   }
 
-  public io.temporal.api.namespace.v1.NamespaceInfo toProto(
-      io.temporal.common.converter.DataConverter converter) {
+  public io.temporal.api.namespace.v1.NamespaceInfo toProto() {
     io.temporal.api.namespace.v1.NamespaceInfo.Builder proto =
         io.temporal.api.namespace.v1.NamespaceInfo.newBuilder();
     if (this.name != null) proto.setName((this.name));
@@ -117,9 +116,7 @@ public final class NamespaceInfo {
   }
 
   public static NamespaceInfo fromProto(
-      io.temporal.api.namespace.v1.NamespaceInfo proto,
-      io.temporal.common.converter.DataConverter converter,
-      java.lang.reflect.Type modelType) {
+      io.temporal.api.namespace.v1.NamespaceInfo proto, java.lang.reflect.Type modelType) {
     Builder builder = NamespaceInfo.newBuilder();
     builder.setName(proto.getName());
     builder.setData(
@@ -141,18 +138,13 @@ public final class NamespaceInfo {
     }
 
     public Object toTransferType(NamespaceInfo value) {
-      return value == null
-          ? null
-          : value.toProto(support.TemporalModelConverters.currentDataConverter());
+      return value == null ? null : value.toProto();
     }
 
     public NamespaceInfo fromTransferType(Object value, java.lang.reflect.Type valueType) {
       return value == null
           ? null
-          : fromProto(
-              (io.temporal.api.namespace.v1.NamespaceInfo) value,
-              support.TemporalModelConverters.currentDataConverter(),
-              valueType);
+          : fromProto((io.temporal.api.namespace.v1.NamespaceInfo) value, valueType);
     }
   }
 }

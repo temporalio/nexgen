@@ -76,8 +76,7 @@ public final class BadBinary {
     }
   }
 
-  public io.temporal.api.namespace.v1.BadBinaryInfo toProto(
-      io.temporal.common.converter.DataConverter converter) {
+  public io.temporal.api.namespace.v1.BadBinaryInfo toProto() {
     io.temporal.api.namespace.v1.BadBinaryInfo.Builder proto =
         io.temporal.api.namespace.v1.BadBinaryInfo.newBuilder();
     if (this.reason != null) proto.setReason((this.reason));
@@ -86,9 +85,7 @@ public final class BadBinary {
   }
 
   public static BadBinary fromProto(
-      io.temporal.api.namespace.v1.BadBinaryInfo proto,
-      io.temporal.common.converter.DataConverter converter,
-      java.lang.reflect.Type modelType) {
+      io.temporal.api.namespace.v1.BadBinaryInfo proto, java.lang.reflect.Type modelType) {
     Builder builder = BadBinary.newBuilder();
     builder.setReason(proto.getReason());
     builder.setOperator(proto.getOperator());
@@ -102,18 +99,13 @@ public final class BadBinary {
     }
 
     public Object toTransferType(BadBinary value) {
-      return value == null
-          ? null
-          : value.toProto(support.TemporalModelConverters.currentDataConverter());
+      return value == null ? null : value.toProto();
     }
 
     public BadBinary fromTransferType(Object value, java.lang.reflect.Type valueType) {
       return value == null
           ? null
-          : fromProto(
-              (io.temporal.api.namespace.v1.BadBinaryInfo) value,
-              support.TemporalModelConverters.currentDataConverter(),
-              valueType);
+          : fromProto((io.temporal.api.namespace.v1.BadBinaryInfo) value, valueType);
     }
   }
 }

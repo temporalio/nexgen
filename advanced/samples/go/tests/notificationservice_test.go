@@ -132,6 +132,26 @@ func TestNotificationServiceEmptyResponse(t *testing.T) {
 	require.Equal(t, ns.OnCompleteResponse{}, decoded)
 }
 
+// The SDK converts the result of a Nexus handler without a System Nexus context.
+func TestNotificationServiceEmptyResponseWithoutSystemNexusContext(t *testing.T) {
+	dc := commonconverter.MakeTransferAware(converter.GetDefaultDataConverter())
+	payload, err := dc.ToPayload(ns.OnCompleteResponse{})
+	require.NoError(t, err)
+	var wire notificationpb.OnCompleteResponse
+	require.NoError(t, dc.FromPayload(payload, &wire))
+	var decoded ns.OnCompleteResponse
+	require.NoError(t, dc.FromPayload(payload, &decoded))
+	require.Equal(t, ns.OnCompleteResponse{}, decoded)
+}
+
+func TestNotificationServiceRequestNeedsSystemNexusContext(t *testing.T) {
+	dc := commonconverter.MakeTransferAware(converter.GetDefaultDataConverter())
+	_, err := dc.ToPayload(ns.OnCompleteRequest[completion, sourceContext]{
+		Result: ns.OnCompleteRequestResultSuccess[completion]{Value: completion{"completed"}},
+	})
+	require.ErrorContains(t, err, "without a system Nexus config")
+}
+
 func TestNotificationServiceNilOutput(t *testing.T) {
 	dc := notificationDataConverter()
 	model := ns.OnCompleteRequest[*completion, sourceContext]{

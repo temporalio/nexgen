@@ -14,7 +14,6 @@ class WitRoundTripTest {
         wit.startworkflow.SignalResultResponse.fromProto(
             io.temporal.api.workflowservice.v1.SignalWithStartWorkflowExecutionResponse
                 .getDefaultInstance(),
-            DefaultDataConverter.STANDARD_INSTANCE,
             wit.startworkflow.SignalResultResponse.class);
     assertEquals(Boolean.FALSE, response.getStarted());
     assertEquals(

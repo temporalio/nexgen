@@ -52,6 +52,9 @@ pub(in crate::generator) struct GoValueConversion {
     pub(in crate::generator) to_proto_takes_pointer: bool,
     /// Whether the native result from `from_proto` is pointer-shaped.
     pub(in crate::generator) from_proto_returns_pointer: bool,
+    /// Whether the generated calls read `cfg`, the System Nexus context of the
+    /// enclosing model conversion.
+    pub(in crate::generator) uses_system_nexus_context: bool,
 }
 
 impl GoValueConversion {
@@ -116,6 +119,9 @@ pub(in crate::generator) struct ModelBackend {
     /// therefore need a [`converter.TransferTypeConverter`] so the SDK performs
     /// model<->proto conversion inside the payload converter.
     transfer_models: RefCell<BTreeSet<String>>,
+    /// Models whose generated `ToProto` and `FromProto` take the System Nexus
+    /// context `cfg`. Other models convert without a System Nexus context.
+    context_models: BTreeSet<String>,
 }
 
 impl ModelBackend {
@@ -157,6 +163,7 @@ impl ModelBackend {
             model_parameters: BTreeMap::new(),
             wire_models: RefCell::new(BTreeMap::new()),
             transfer_models: RefCell::new(BTreeSet::new()),
+            context_models: BTreeSet::new(),
         }
     }
 
@@ -293,10 +300,118 @@ impl ModelBackend {
         let Some(wire) = wire_models.get(key) else {
             return;
         };
-        render_model_converters(output, model, wire, &self.package);
+        let uses_context = self.context_models.contains(key);
+        render_model_converters(output, model, wire, uses_context, &self.package);
         if self.transfer_models.borrow().contains(key) {
-            render_model_transfer_type_converter(output, model, &self.package);
+            render_model_transfer_type_converter(output, model, uses_context, &self.package);
         }
+    }
+}
+
+impl ModelBackend {
+    /// Returns the proto-backed models whose generated conversions read the
+    /// System Nexus context.
+    ///
+    /// A model that holds a nested model reads the context if the nested model
+    /// does. Thus the set grows until no model changes.
+    fn models_using_context(&self, api_plan: &PlannedSpec, keys: &[String]) -> BTreeSet<String> {
+        let mut models = BTreeSet::new();
+        if !crate::nexgen_config::current().system_nexus {
+            return models;
+        }
+        loop {
+            let count = models.len();
+            for key in keys {
+                if models.contains(key) || self.model_proto_info(key).is_none() {
+                    continue;
+                }
+                if record_for_model_key(api_plan, key)
+                    .is_some_and(|record| record_uses_context(record, api_plan, &models))
+                {
+                    models.insert(key.clone());
+                }
+            }
+            if models.len() == count {
+                return models;
+            }
+        }
+    }
+}
+
+/// Returns whether the field conversions that `build_field_conversions` makes
+/// for `record` read the System Nexus context. `models` holds the nested models
+/// that take the context.
+fn record_uses_context(
+    record: &RecordSpec<PlannedFamily>,
+    api_plan: &PlannedSpec,
+    models: &BTreeSet<String>,
+) -> bool {
+    record
+        .model_fields()
+        .chain(
+            record
+                .sourced_fields()
+                .map(|(name, field, _)| (name, field)),
+        )
+        .any(|(field_name, field)| match &field.data.wire_binding {
+            Some(PlannedWireFieldBinding::VariantMembers { members, .. }) => {
+                let PlannedType::Variant(reference) =
+                    field.field_type.without_option().validation_type()
+                else {
+                    return false;
+                };
+                let Some(variant) = api_plan.variant(&reference.full_name) else {
+                    return false;
+                };
+                members.iter().any(|member| {
+                    let Some(payload) = variant
+                        .cases
+                        .iter()
+                        .find(|case| case.wire_name == member.wire_name)
+                        .and_then(|case| case.payload.as_ref())
+                    else {
+                        return false;
+                    };
+                    if matches!(payload.validation_type(), PlannedType::TypeParameter(_))
+                        && is_proto_generic_carrier(&member.wire_type)
+                    {
+                        return true;
+                    }
+                    match planned_field_kind(payload, api_plan) {
+                        PlannedFieldKind::Singular(value) => value_uses_context(&value, models),
+                        _ => false,
+                    }
+                })
+            }
+            Some(PlannedWireFieldBinding::Value { wire_type, .. })
+                if matches!(
+                    field.field_type.validation_type(),
+                    PlannedType::TypeParameter(_)
+                ) && is_proto_generic_carrier(wire_type) =>
+            {
+                true
+            }
+            _ => match planned_field(record, field_name, field, api_plan).kind {
+                PlannedFieldKind::Singular(value)
+                | PlannedFieldKind::Repeated(value)
+                | PlannedFieldKind::Map { value, .. } => value_uses_context(&value, models),
+            },
+        })
+}
+
+/// Returns whether `go_value_conversion` reads the System Nexus context for
+/// `value`. Override converters take its data converter, and a nested model
+/// takes the context if it is in `models`.
+fn value_uses_context(value: &PlannedValueType, models: &BTreeSet<String>) -> bool {
+    match value {
+        PlannedValueType::External { fallback, .. } => value_uses_context(fallback, models),
+        PlannedValueType::Message(message) => {
+            message.replacement.is_some()
+                || message.authored_type.is_some()
+                || (message.source == PlannedMessageSource::Proto
+                    && models.contains(&message.info.full_name))
+        }
+        _ => false,
     }
 }
 
@@ -350,6 +465,7 @@ impl ExternalModelBackend<PlannedValueType> for ModelBackend {
                 fallible: false,
                 to_proto_takes_pointer: false,
                 from_proto_returns_pointer: false,
+                uses_system_nexus_context: false,
             })),
             PlannedValueType::Enum(enum_type) => Some(go_enum_conversion(enum_type, self)),
             PlannedValueType::Message(message_type) => {
@@ -494,6 +610,7 @@ fn go_enum_conversion(
         fallible: false,
         to_proto_takes_pointer: false,
         from_proto_returns_pointer: false,
+        uses_system_nexus_context: false,
     })
 }
 
@@ -502,6 +619,8 @@ fn go_message_conversion(
     backend: &ModelBackend,
     config: Option<&str>,
 ) -> GoConversionResult<GoValueConversion> {
+    let uses_system_nexus_context =
+        crate::nexgen_config::current().system_nexus && config.is_some();
     let converter_arg = if crate::nexgen_config::current().system_nexus {
         let dc = config
             .map(|config| format!("{config}.DataConverter"))
@@ -528,6 +647,7 @@ fn go_message_conversion(
                 fallible: true,
                 to_proto_takes_pointer: !native_is_nilable_value,
                 from_proto_returns_pointer: !native_is_nilable_value,
+                uses_system_nexus_context,
             });
         }
     }
@@ -544,6 +664,7 @@ fn go_message_conversion(
             fallible: true,
             to_proto_takes_pointer: true,
             from_proto_returns_pointer: true,
+            uses_system_nexus_context,
         });
     }
 
@@ -560,7 +681,8 @@ fn go_message_conversion(
         let base = go_unexported_name(ident);
         let from_proto = format!("{base}FromProto{arguments}");
         let to_proto = format!("{base}ToProto{arguments}");
-        let config_arg = if crate::nexgen_config::current().system_nexus {
+        let takes_context = backend.context_models.contains(&message.info.full_name);
+        let config_arg = if takes_context {
             let config = config.map(str::to_string).unwrap_or_else(|| {
                 format!(
                     "&{}{{DataConverter: dc}}",
@@ -582,6 +704,7 @@ fn go_message_conversion(
             fallible: true,
             to_proto_takes_pointer: true,
             from_proto_returns_pointer: false,
+            uses_system_nexus_context: uses_system_nexus_context && takes_context,
         });
     }
 
@@ -762,6 +885,9 @@ pub(in crate::generator) struct RenderedFieldConversion {
     /// Lines that compute this field from `proto`, binding the result to the
     /// struct field of the value under construction.
     pub(in crate::generator) from_proto_lines: Vec<String>,
+    /// Whether the lines read `cfg`, the System Nexus context of the model
+    /// conversion.
+    pub(in crate::generator) uses_system_nexus_context: bool,
 }
 
 /// Wire serialization binding for an operation's request and response,
@@ -861,6 +987,7 @@ impl ModelBackend {
             .map(|(key, model)| (key.clone(), model.type_parameters.clone()))
             .collect();
         let full_names: Vec<String> = models.keys().cloned().collect();
+        self.context_models = self.models_using_context(api_plan, &full_names);
         for full_name in full_names {
             let Some(proto_info) = self.model_proto_info(&full_name) else {
                 continue;
@@ -902,6 +1029,14 @@ impl ModelBackend {
                 )?,
                 None => Vec::new(),
             };
+            assert!(
+                self.context_models.contains(&full_name)
+                    || !field_conversions
+                        .iter()
+                        .any(|conversion| conversion.uses_system_nexus_context),
+                "model `{full_name}` reads the System Nexus context, but the context analysis \
+                 did not include it"
+            );
 
             self.set_model_wire(
                 full_name,
@@ -1898,6 +2033,7 @@ fn generic_carrier_conversion(
     RenderedFieldConversion {
         to_proto_lines,
         from_proto_lines,
+        uses_system_nexus_context: crate::nexgen_config::current().system_nexus,
     }
 }
 
@@ -1943,6 +2079,7 @@ fn build_oneof_conversion(
         .insert("fmt".to_string(), "fmt".to_string());
     let mut to = vec![format!("switch value := m.{go_field}.(type) {{")];
     let mut from = vec![format!("switch value := proto.Get{wire_field}().(type) {{")];
+    let mut uses_system_nexus_context = false;
     for member in members {
         let case = variant
             .cases
@@ -2030,8 +2167,10 @@ fn build_oneof_conversion(
             RenderedFieldConversion {
                 to_proto_lines: to_lines,
                 from_proto_lines: from_lines,
+                uses_system_nexus_context: value.uses_system_nexus_context,
             }
         };
+        uses_system_nexus_context |= conversion.uses_system_nexus_context;
         let generic = is_proto_generic_carrier(&member.wire_type)
             && matches!(payload.validation_type(), PlannedType::TypeParameter(_));
         let mut to_case_lines = conversion.to_proto_lines;
@@ -2093,6 +2232,7 @@ fn build_oneof_conversion(
     Ok(RenderedFieldConversion {
         to_proto_lines: to,
         from_proto_lines: from,
+        uses_system_nexus_context,
     })
 }
 
@@ -2189,6 +2329,7 @@ fn build_field_conversion(
             Ok(RenderedFieldConversion {
                 to_proto_lines: to_lines,
                 from_proto_lines: from_lines,
+                uses_system_nexus_context: conversion.uses_system_nexus_context,
             })
         }
         PlannedFieldKind::Repeated(value) => {
@@ -2201,6 +2342,7 @@ fn build_field_conversion(
             Ok(RenderedFieldConversion {
                 to_proto_lines: to_lines,
                 from_proto_lines: from_lines,
+                uses_system_nexus_context: conversion.uses_system_nexus_context,
             })
         }
         PlannedFieldKind::Map { key, value } => {
@@ -2230,6 +2372,7 @@ fn build_field_conversion(
             Ok(RenderedFieldConversion {
                 to_proto_lines: to_lines,
                 from_proto_lines: from_lines,
+                uses_system_nexus_context: conversion.uses_system_nexus_context,
             })
         }
     }
@@ -2243,9 +2386,14 @@ fn build_field_conversion(
 /// before the call. This matters because the model's user-payload fields
 /// (workflow args, signal args, memo) must be encoded by the converter the SDK
 /// has selected for the operation, not by the caller's.
+///
+/// A model whose conversions do not take the System Nexus context gets an
+/// ordinary converter. Thus it converts outside a System Nexus conversion, for
+/// example as the result of a Nexus handler.
 fn render_model_transfer_type_converter(
     output: &mut String,
     model: &RenderedModel,
+    uses_context: bool,
     package: &GoPackageContext,
 ) {
     let (model_ident, _) = split_go_type_decl_name(&model.name);
@@ -2254,7 +2402,7 @@ fn render_model_transfer_type_converter(
     let from_proto_fn = format!("{base}FromProto{arguments}");
     let to_proto_fn = format!("{base}ToProto{arguments}");
 
-    let new_converter = package.new_transfer_type_converter();
+    let new_converter = package.new_transfer_type_converter(uses_context);
     let converter_type = package.transfer_type_converter_type();
 
     // A value receiver opts in both `T` and `*T`. The SDK caches the returned
@@ -2648,11 +2796,13 @@ fn model_type_arguments(model: &RenderedModel) -> String {
     }
 }
 
-/// Renders the unexported conversion functions for a proto-backed model.
+/// Renders the unexported conversion functions for a proto-backed model. They
+/// take the System Nexus context `cfg` only if `uses_context` is true.
 fn render_model_converters(
     output: &mut String,
     model: &RenderedModel,
     wire: &RenderedModelWire,
+    uses_context: bool,
     package: &GoPackageContext,
 ) {
     let proto_value_type = wire.proto_type.trim_start_matches('*');
@@ -2666,7 +2816,7 @@ fn render_model_converters(
     output.push_str("ToProto");
     output.push_str(declaration);
     output.push('(');
-    if crate::nexgen_config::current().system_nexus {
+    if uses_context {
         output.push_str("cfg *");
         output.push_str(&package.system_nexus_context_type());
         output.push_str(", ");
@@ -2695,7 +2845,7 @@ fn render_model_converters(
     output.push_str("FromProto");
     output.push_str(declaration);
     output.push('(');
-    if crate::nexgen_config::current().system_nexus {
+    if uses_context {
         output.push_str("cfg *");
         output.push_str(&package.system_nexus_context_type());
         output.push_str(", ");
