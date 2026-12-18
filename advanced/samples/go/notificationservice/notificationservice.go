@@ -199,18 +199,18 @@ func (SystemNexus_OnCompleteRequest[OutputT, SourceContextT]) TransferTypeConver
 type SystemNexus_OnCompleteResponse struct {
 }
 
-func systemnexus_onCompleteResponseToProto(cfg *commonconverter.SystemNexusContext, m *SystemNexus_OnCompleteResponse) (*notificationservice.OnCompleteResponse, error) {
+func systemnexus_onCompleteResponseToProto(m *SystemNexus_OnCompleteResponse) (*notificationservice.OnCompleteResponse, error) {
 	message := &notificationservice.OnCompleteResponse{}
 	return message, nil
 }
 
-func systemnexus_onCompleteResponseFromProto(cfg *commonconverter.SystemNexusContext, proto *notificationservice.OnCompleteResponse, out *SystemNexus_OnCompleteResponse) error {
+func systemnexus_onCompleteResponseFromProto(proto *notificationservice.OnCompleteResponse, out *SystemNexus_OnCompleteResponse) error {
 	*out = SystemNexus_OnCompleteResponse{}
 	return nil
 }
 
 func (SystemNexus_OnCompleteResponse) TransferTypeConverter() (converter.TransferTypeConverter, error) {
-	return commonconverter.NewSystemNexusTransferTypeConverter(
+	return converter.NewTransferTypeConverter(
 		systemnexus_onCompleteResponseToProto,
 		systemnexus_onCompleteResponseFromProto,
 	)

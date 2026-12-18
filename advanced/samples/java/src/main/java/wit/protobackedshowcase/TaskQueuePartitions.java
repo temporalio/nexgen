@@ -86,28 +86,26 @@ public final class TaskQueuePartitions {
     }
   }
 
-  public io.temporal.api.workflowservice.v1.ListTaskQueuePartitionsResponse toProto(
-      io.temporal.common.converter.DataConverter converter) {
+  public io.temporal.api.workflowservice.v1.ListTaskQueuePartitionsResponse toProto() {
     io.temporal.api.workflowservice.v1.ListTaskQueuePartitionsResponse.Builder proto =
         io.temporal.api.workflowservice.v1.ListTaskQueuePartitionsResponse.newBuilder();
     if (this.workflowTaskQueuePartitions != null)
       proto.addAllWorkflowTaskQueuePartitions(
           (this.workflowTaskQueuePartitions)
               .stream()
-                  .map(item12 -> (item12).toProto(converter))
+                  .map(item12 -> (item12).toProto())
                   .collect(java.util.stream.Collectors.toList()));
     if (this.activityTaskQueuePartitions != null)
       proto.addAllActivityTaskQueuePartitions(
           (this.activityTaskQueuePartitions)
               .stream()
-                  .map(item13 -> (item13).toProto(converter))
+                  .map(item13 -> (item13).toProto())
                   .collect(java.util.stream.Collectors.toList()));
     return proto.build();
   }
 
   public static TaskQueuePartitions fromProto(
       io.temporal.api.workflowservice.v1.ListTaskQueuePartitionsResponse proto,
-      io.temporal.common.converter.DataConverter converter,
       java.lang.reflect.Type modelType) {
     Builder builder = TaskQueuePartitions.newBuilder();
     builder.setWorkflowTaskQueuePartitions(
@@ -116,7 +114,7 @@ public final class TaskQueuePartitions {
                 .map(
                     item14 ->
                         wit.protobackedshowcase.TaskQueuePartition.fromProto(
-                            item14, converter, wit.protobackedshowcase.TaskQueuePartition.class))
+                            item14, wit.protobackedshowcase.TaskQueuePartition.class))
                 .collect(java.util.stream.Collectors.toList()));
     builder.setActivityTaskQueuePartitions(
         (proto.getActivityTaskQueuePartitionsList())
@@ -124,7 +122,7 @@ public final class TaskQueuePartitions {
                 .map(
                     item15 ->
                         wit.protobackedshowcase.TaskQueuePartition.fromProto(
-                            item15, converter, wit.protobackedshowcase.TaskQueuePartition.class))
+                            item15, wit.protobackedshowcase.TaskQueuePartition.class))
                 .collect(java.util.stream.Collectors.toList()));
     return builder.build();
   }
@@ -136,9 +134,7 @@ public final class TaskQueuePartitions {
     }
 
     public Object toTransferType(TaskQueuePartitions value) {
-      return value == null
-          ? null
-          : value.toProto(support.TemporalModelConverters.currentDataConverter());
+      return value == null ? null : value.toProto();
     }
 
     public TaskQueuePartitions fromTransferType(Object value, java.lang.reflect.Type valueType) {
@@ -146,7 +142,6 @@ public final class TaskQueuePartitions {
           ? null
           : fromProto(
               (io.temporal.api.workflowservice.v1.ListTaskQueuePartitionsResponse) value,
-              support.TemporalModelConverters.currentDataConverter(),
               valueType);
     }
   }

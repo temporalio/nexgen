@@ -143,6 +143,7 @@ fn generate_api(
         .collect::<BTreeMap<_, _>>();
     let runtime = RefCell::new(RuntimeNeeds::default());
     let variables = Cell::new(0);
+    let converter_records = records_using_converter(&leaves);
     for leaf in &leaves {
         let pkg = package_for_module(package, &leaf.module_path.0);
         let mut resolved_spec = leaf.spec.clone();
@@ -162,6 +163,8 @@ fn generate_api(
             names: &names,
             runtime_needs: &runtime,
             variables: &variables,
+            converter_records: &converter_records,
+            converter_used: Cell::new(false),
             descriptors,
             parameter_names: &parameter_names,
         };
@@ -319,6 +322,10 @@ struct Context<'a> {
     names: &'a BTreeMap<String, String>,
     runtime_needs: &'a RefCell<RuntimeNeeds>,
     variables: &'a Cell<usize>,
+    /// The proto-backed records whose `toProto` and `fromProto` take a converter parameter.
+    converter_records: &'a BTreeSet<String>,
+    /// Whether the proto conversion of the record being rendered uses its converter parameter.
+    converter_used: Cell<bool>,
     descriptors: &'a crate::descriptors::DescriptorIndex,
     parameter_names: &'a BTreeMap<String, String>,
 }
@@ -403,6 +410,102 @@ fn system_nexus_roots(leaves: &[&ApiSpecLeaf<PlannedFamily>]) -> BTreeSet<String
     roots
 }
 
+/// Returns the proto-backed records whose `toProto` or `fromProto` uses a converter.
+///
+/// A record that holds a nested record uses a converter if the nested record does. Thus the set
+/// grows until no record changes. Other records get no converter parameter, so they convert
+/// outside a transfer conversion scope.
+fn records_using_converter(leaves: &[&ApiSpecLeaf<PlannedFamily>]) -> BTreeSet<String> {
+    let variant = |name: &str| leaves.iter().find_map(|leaf| leaf.spec.variant(name));
+    let mut records = BTreeSet::new();
+    loop {
+        let count = records.len();
+        for leaf in leaves {
+            for (name, record) in leaf.spec.records() {
+                if record.data.proto.is_none() || records.contains(name) {
+                    continue;
+                }
+                let uses_converter = record
+                    .fields
+                    .values()
+                    .filter(|f| !f.origin.as_ref().is_some_and(FieldPolicy::is_omitted))
+                    .any(|f| match &f.data.wire_binding {
+                        Some(PlannedWireFieldBinding::Value { wire_type, .. }) => {
+                            conversion_uses_converter(&f.field_type, wire_type, &records)
+                        }
+                        Some(PlannedWireFieldBinding::VariantMembers { members, .. }) => {
+                            let TypeSpec::Variant(v) = f.field_type.without_option() else {
+                                return false;
+                            };
+                            variant(&v.full_name).is_some_and(|variant| {
+                                variant.cases.iter().any(|case| {
+                                    case.payload.as_ref().is_some_and(|ty| {
+                                        members.iter().any(|m| {
+                                            m.wire_name == case.wire_name
+                                                && conversion_uses_converter(
+                                                    ty,
+                                                    &m.wire_type,
+                                                    &records,
+                                                )
+                                        })
+                                    })
+                                })
+                            })
+                        }
+                        None => false,
+                    });
+                if uses_converter {
+                    records.insert(name.to_string());
+                }
+            }
+        }
+        if records.len() == count {
+            return records;
+        }
+    }
+}
+
+/// Returns whether `Context::to_wire` or `Context::from_wire` uses the converter for a value of
+/// type `ty` on the `wire` type. `records` holds the nested records that take a converter.
+fn conversion_uses_converter(
+    ty: &PlannedType,
+    wire: &PlannedType,
+    records: &BTreeSet<String>,
+) -> bool {
+    match ty.without_option() {
+        TypeSpec::Record(r) => records.contains(&r.full_name),
+        TypeSpec::Enum(_) | TypeSpec::Flags(_) | TypeSpec::Bytes => false,
+        TypeSpec::List(inner) => match wire.without_option() {
+            TypeSpec::List(w) => conversion_uses_converter(inner, w, records),
+            // The list is a payload carrier.
+            _ => true,
+        },
+        TypeSpec::Map(k, v) => match wire.without_option() {
+            TypeSpec::Map(wk, wv) => {
+                conversion_uses_converter(k, wk, records)
+                    || conversion_uses_converter(v, wv, records)
+            }
+            // The map is a payload carrier.
+            _ => true,
+        },
+        TypeSpec::TypeParameter(_) => true,
+        TypeSpec::External(ExternalTypeSpec::Alias(a)) if a.type_name.value().is_none() => {
+            conversion_uses_converter(&a.target, wire, records)
+        }
+        TypeSpec::External(ExternalTypeSpec::Proto(PlannedProtoType::Message(m))) => {
+            m.replacement.is_some()
+                || m.proto.full_name.ends_with(".Payload")
+                || m.proto.full_name.ends_with(".Payloads")
+        }
+        TypeSpec::External(ExternalTypeSpec::Proto(PlannedProtoType::Enum(_))) => false,
+        _ => matches!(
+            wire.without_option(),
+            TypeSpec::External(ExternalTypeSpec::Proto(PlannedProtoType::Message(m)))
+                if m.replacement.is_some()
+        ),
+    }
+}
+
 /// Adds the full name of each record that `ty` contains to `referenced`.
 fn collect_record_references(ty: &TypeSpec<PlannedFamily>, referenced: &mut BTreeSet<String>) {
     match ty {
@@ -465,8 +568,8 @@ mod system_nexus_root_tests {
     use crate::descriptors::DescriptorIndex;
     use crate::language::Language;
 
-    /// Plans a sample input in System Nexus mode and returns its roots.
-    fn roots(input: &str) -> Vec<String> {
+    /// Plans a sample input in System Nexus mode and passes its leaves to `f`.
+    fn with_leaves<T>(input: &str, f: impl FnOnce(&[&ApiSpecLeaf<PlannedFamily>]) -> T) -> T {
         let _config = crate::nexgen_config::scope(crate::nexgen_config::NexgenConfig {
             system_nexus: true,
             ..Default::default()
@@ -487,7 +590,14 @@ mod system_nexus_root_tests {
             crate::plan_tree(Language::Java, ApiSpecTree::single(spec), &descriptors).unwrap();
         let mut leaves = Vec::new();
         collect_leaves(&tree.root, &mut leaves);
-        system_nexus_roots(&leaves).into_iter().collect()
+        f(&leaves)
+    }
+
+    /// Plans a sample input in System Nexus mode and returns its roots.
+    fn roots(input: &str) -> Vec<String> {
+        with_leaves(input, |leaves| {
+            system_nexus_roots(leaves).into_iter().collect()
+        })
     }
 
     #[test]
@@ -498,6 +608,44 @@ mod system_nexus_root_tests {
                 "temporal.api.notificationservice.v1.OnCompleteRequest",
                 "temporal.api.notificationservice.v1.OnCompleteResponse",
             ]
+        );
+    }
+
+    /// Plans a sample input and returns the proto messages of the records that take a converter.
+    fn converter_messages(input: &str) -> Vec<String> {
+        with_leaves(input, |leaves| {
+            let records = records_using_converter(leaves);
+            leaves
+                .iter()
+                .flat_map(|leaf| leaf.spec.records())
+                .filter(|(name, _)| records.contains(*name))
+                .filter_map(|(_, record)| record.data.proto.as_ref())
+                .map(|info| info.full_name.clone())
+                .collect::<BTreeSet<_>>()
+                .into_iter()
+                .collect()
+        })
+    }
+
+    #[test]
+    fn a_model_without_a_payload_field_takes_no_converter() {
+        assert_eq!(
+            converter_messages("notification-service.wit"),
+            ["temporal.api.notificationservice.v1.OnCompleteRequest"]
+        );
+    }
+
+    #[test]
+    fn a_model_takes_a_converter_if_a_nested_model_does() {
+        // CancelWorkflowRequest holds only a WorkflowExecution, which has no payload field.
+        assert_eq!(
+            converter_messages("start-workflow.wit"),
+            ["temporal.api.workflowservice.v1.StartWorkflowExecutionRequest"]
+        );
+        // ComputeConfigScalingGroup has no payload field, but it holds models that do.
+        assert!(
+            converter_messages("proto-generic.wit")
+                .contains(&"temporal.api.compute.v1.ComputeConfigScalingGroup".to_string())
         );
     }
 
@@ -749,6 +897,12 @@ impl Context<'_> {
         let index = self.variables.get();
         self.variables.set(index + 1);
         format!("{prefix}{index}")
+    }
+    /// Returns the converter parameter of `toProto` and `fromProto`, and records that the model
+    /// being rendered uses it.
+    fn converter(&self) -> &'static str {
+        self.converter_used.set(true);
+        "converter"
     }
     fn runtime(&self) -> String {
         format!("{}.NexgenRuntime", self.root)
@@ -1198,9 +1352,15 @@ impl Context<'_> {
         proto: &PlannedProtoTypeInfo,
     ) -> String {
         let p = proto_name(proto);
-        let converter = self.helper("currentDataConverter()");
+        let uses_converter = self.converter_records.contains(&record.full_name);
+        let converter_param = if uses_converter {
+            "io.temporal.common.converter.DataConverter converter"
+        } else {
+            ""
+        };
+        self.converter_used.set(false);
         let mut out = format!(
-            "  public {p} toProto(io.temporal.common.converter.DataConverter converter) {{\n    {p}.Builder proto = {p}.newBuilder();\n"
+            "  public {p} toProto({converter_param}) {{\n    {p}.Builder proto = {p}.newBuilder();\n"
         );
         for f in record.fields.values() {
             if f.origin.as_ref().is_some_and(FieldPolicy::is_omitted) {
@@ -1298,7 +1458,12 @@ impl Context<'_> {
             }
         }
         out.push_str("    return proto.build();\n  }\n");
-        writeln!(out, "  public static {args} {name}{args} fromProto({p} proto, io.temporal.common.converter.DataConverter converter, java.lang.reflect.Type modelType) {{\n    Builder{args} builder = {name}.{args}newBuilder();").unwrap();
+        let converter_param = if uses_converter {
+            "io.temporal.common.converter.DataConverter converter, "
+        } else {
+            ""
+        };
+        writeln!(out, "  public static {args} {name}{args} fromProto({p} proto, {converter_param}java.lang.reflect.Type modelType) {{\n    Builder{args} builder = {name}.{args}newBuilder();").unwrap();
         for f in record
             .fields
             .values()
@@ -1411,7 +1576,18 @@ impl Context<'_> {
                 }
             }
         }
-        writeln!(out, "    return builder.build();\n  }}\n  public static final class Converter implements io.temporal.common.converter.TransferTypeConverter<{name}> {{\n    public java.lang.reflect.Type getTransferType(java.lang.reflect.Type valueType) {{ return {p}.class; }}\n    public Object toTransferType({name} value) {{ return value == null ? null : value.toProto({converter}); }}\n    public {name} fromTransferType(Object value, java.lang.reflect.Type valueType) {{ return value == null ? null : fromProto(({p}) value, {converter}, valueType); }}\n  }}").unwrap();
+        assert!(
+            uses_converter || !self.converter_used.get(),
+            "record `{}` uses the converter, but the converter analysis did not include it",
+            record.full_name
+        );
+        let (to_args, from_args) = if uses_converter {
+            let converter = self.helper("currentDataConverter()");
+            (converter.clone(), format!("{converter}, "))
+        } else {
+            (String::new(), String::new())
+        };
+        writeln!(out, "    return builder.build();\n  }}\n  public static final class Converter implements io.temporal.common.converter.TransferTypeConverter<{name}> {{\n    public java.lang.reflect.Type getTransferType(java.lang.reflect.Type valueType) {{ return {p}.class; }}\n    public Object toTransferType({name} value) {{ return value == null ? null : value.toProto({to_args}); }}\n    public {name} fromTransferType(Object value, java.lang.reflect.Type valueType) {{ return value == null ? null : fromProto(({p}) value, {from_args}valueType); }}\n  }}").unwrap();
         out
     }
     fn to_wire(
@@ -1423,7 +1599,10 @@ impl Context<'_> {
     ) -> String {
         let value = format!("({value})");
         let expression = match ty.without_option() {
-            TypeSpec::Record(_) => format!("{value}.toProto(converter)"),
+            TypeSpec::Record(r) if self.converter_records.contains(&r.full_name) => {
+                format!("{value}.toProto({})", self.converter())
+            }
+            TypeSpec::Record(_) => format!("{value}.toProto()"),
             TypeSpec::Enum(_) => format!("{}.forNumber({value}.getNumber())", self.wire_type(wire)),
             TypeSpec::Flags(flags) => format!(
                 "{value}.stream().mapToLong({}::getBit).reduce(0L, (left, right) -> left | right)",
@@ -1471,17 +1650,19 @@ impl Context<'_> {
             }
             TypeSpec::External(ExternalTypeSpec::Proto(PlannedProtoType::Message(m))) => {
                 if let Some(helper) = m.replacement.as_ref().and_then(|r| r.to_proto.value()) {
-                    format!("{}(converter, {value})", self.helper(helper))
+                    format!("{}({}, {value})", self.helper(helper), self.converter())
                 } else if m.proto.full_name.ends_with(".Payload") {
-                    format!("converter.toPayload({value}).get()")
+                    format!("{}.toPayload({value}).get()", self.converter())
                 } else if m.proto.full_name.ends_with(".Payloads") {
                     format!(
-                        "converter.toPayloads({value}.toArray()).orElse(io.temporal.api.common.v1.Payloads.getDefaultInstance())"
+                        "{}.toPayloads({value}.toArray()).orElse(io.temporal.api.common.v1.Payloads.getDefaultInstance())",
+                        self.converter()
                     )
                 } else if m.replacement.is_some() {
                     format!(
-                        "{}(converter, {value})",
-                        self.helper(&format!("{}ToProto", m.model_name.to_lower_camel_case()))
+                        "{}({}, {value})",
+                        self.helper(&format!("{}ToProto", m.model_name.to_lower_camel_case())),
+                        self.converter()
                     )
                 } else {
                     value
@@ -1499,7 +1680,7 @@ impl Context<'_> {
                     .replacement
                     .as_ref()
                     .and_then(|r| r.to_proto.value())
-                    .map(|helper| format!("{}(converter, {value})", self.helper(helper)))
+                    .map(|helper| format!("{}({}, {value})", self.helper(helper), self.converter()))
                     .unwrap_or(value),
                 _ => value,
             },
@@ -1538,10 +1719,11 @@ impl Context<'_> {
                 if m.proto.full_name.ends_with(".Payloads") =>
             {
                 format!(
-                    "converter.toPayloads({value}).orElse(io.temporal.api.common.v1.Payloads.getDefaultInstance())"
+                    "{}.toPayloads({value}).orElse(io.temporal.api.common.v1.Payloads.getDefaultInstance())",
+                    self.converter()
                 )
             }
-            _ => format!("converter.toPayload({value}).get()"),
+            _ => format!("{}.toPayload({value}).get()", self.converter()),
         }
     }
     fn reflect_type(&self, ty: &PlannedType, params: &[TypeParameterUsage]) -> String {
@@ -1629,10 +1811,14 @@ impl Context<'_> {
         if matches!(wire.without_option(), TypeSpec::External(ExternalTypeSpec::Proto(PlannedProtoType::Message(m))) if m.proto.full_name.ends_with(".Payloads"))
         {
             format!(
-                "({t}) converter.fromPayloads(0, java.util.Optional.of({value}), {raw}, {generic})"
+                "({t}) {}.fromPayloads(0, java.util.Optional.of({value}), {raw}, {generic})",
+                self.converter()
             )
         } else {
-            format!("({t}) converter.fromPayload({value}, {raw}, {generic})")
+            format!(
+                "({t}) {}.fromPayload({value}, {raw}, {generic})",
+                self.converter()
+            )
         }
     }
     fn decode_sequence(
@@ -1675,9 +1861,10 @@ impl Context<'_> {
             (raw, generic)
         };
         format!(
-            "({}) (Object) {}.decodeSequence({value}, converter, {raw}, {generic})",
+            "({}) (Object) {}.decodeSequence({value}, {}, {raw}, {generic})",
             self.ty(ty),
-            self.runtime()
+            self.runtime(),
+            self.converter()
         )
     }
     fn from_wire(
@@ -1691,8 +1878,14 @@ impl Context<'_> {
         let t = self.ty(ty);
         match ty.without_option() {
             TypeSpec::String | TypeSpec::Bool => value.into(),
+            TypeSpec::Record(r) if self.converter_records.contains(&r.full_name) => format!(
+                "{}.fromProto({value}, {}, {})",
+                t.split('<').next().unwrap(),
+                self.converter(),
+                self.reflect_type(ty, params)
+            ),
             TypeSpec::Record(_) => format!(
-                "{}.fromProto({value}, converter, {})",
+                "{}.fromProto({value}, {})",
                 t.split('<').next().unwrap(),
                 self.reflect_type(ty, params)
             ),
@@ -1761,15 +1954,16 @@ impl Context<'_> {
             }
             TypeSpec::External(ExternalTypeSpec::Proto(PlannedProtoType::Message(m))) => {
                 if let Some(helper) = m.replacement.as_ref().and_then(|r| r.from_proto.value()) {
-                    format!("{}(converter, {value})", self.helper(helper))
+                    format!("{}({}, {value})", self.helper(helper), self.converter())
                 } else if m.proto.full_name.ends_with(".Payloads") {
                     self.decode_sequence(ty, value, params)
                 } else if m.proto.full_name.ends_with(".Payload") {
                     self.decode_payload(ty, wire, value, params)
                 } else if m.replacement.is_some() {
                     format!(
-                        "{}(converter, {value})",
-                        self.helper(&format!("{}FromProto", m.model_name.to_lower_camel_case()))
+                        "{}({}, {value})",
+                        self.helper(&format!("{}FromProto", m.model_name.to_lower_camel_case())),
+                        self.converter()
                     )
                 } else {
                     format!("({t}) {value}")
@@ -1787,7 +1981,7 @@ impl Context<'_> {
                     .replacement
                     .as_ref()
                     .and_then(|r| r.from_proto.value())
-                    .map(|helper| format!("{}(converter, {value})", self.helper(helper)))
+                    .map(|helper| format!("{}({}, {value})", self.helper(helper), self.converter()))
                     .unwrap_or_else(|| format!("({t}) {value}")),
                 _ => format!("({t}) {value}"),
             },

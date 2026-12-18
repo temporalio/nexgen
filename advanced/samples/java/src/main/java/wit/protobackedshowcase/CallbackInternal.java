@@ -54,8 +54,7 @@ public final class CallbackInternal {
     }
   }
 
-  public io.temporal.api.common.v1.Callback.Internal toProto(
-      io.temporal.common.converter.DataConverter converter) {
+  public io.temporal.api.common.v1.Callback.Internal toProto() {
     io.temporal.api.common.v1.Callback.Internal.Builder proto =
         io.temporal.api.common.v1.Callback.Internal.newBuilder();
     if (this.data != null) proto.setData(com.google.protobuf.ByteString.copyFrom((this.data)));
@@ -63,9 +62,7 @@ public final class CallbackInternal {
   }
 
   public static CallbackInternal fromProto(
-      io.temporal.api.common.v1.Callback.Internal proto,
-      io.temporal.common.converter.DataConverter converter,
-      java.lang.reflect.Type modelType) {
+      io.temporal.api.common.v1.Callback.Internal proto, java.lang.reflect.Type modelType) {
     Builder builder = CallbackInternal.newBuilder();
     builder.setData((proto.getData()).toByteArray());
     return builder.build();
@@ -78,18 +75,13 @@ public final class CallbackInternal {
     }
 
     public Object toTransferType(CallbackInternal value) {
-      return value == null
-          ? null
-          : value.toProto(support.TemporalModelConverters.currentDataConverter());
+      return value == null ? null : value.toProto();
     }
 
     public CallbackInternal fromTransferType(Object value, java.lang.reflect.Type valueType) {
       return value == null
           ? null
-          : fromProto(
-              (io.temporal.api.common.v1.Callback.Internal) value,
-              support.TemporalModelConverters.currentDataConverter(),
-              valueType);
+          : fromProto((io.temporal.api.common.v1.Callback.Internal) value, valueType);
     }
   }
 }

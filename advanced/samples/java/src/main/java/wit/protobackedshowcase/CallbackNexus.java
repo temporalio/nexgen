@@ -77,8 +77,7 @@ public final class CallbackNexus {
     }
   }
 
-  public io.temporal.api.common.v1.Callback.Nexus toProto(
-      io.temporal.common.converter.DataConverter converter) {
+  public io.temporal.api.common.v1.Callback.Nexus toProto() {
     io.temporal.api.common.v1.Callback.Nexus.Builder proto =
         io.temporal.api.common.v1.Callback.Nexus.newBuilder();
     if (this.url != null) proto.setUrl((this.url));
@@ -94,9 +93,7 @@ public final class CallbackNexus {
   }
 
   public static CallbackNexus fromProto(
-      io.temporal.api.common.v1.Callback.Nexus proto,
-      io.temporal.common.converter.DataConverter converter,
-      java.lang.reflect.Type modelType) {
+      io.temporal.api.common.v1.Callback.Nexus proto, java.lang.reflect.Type modelType) {
     Builder builder = CallbackNexus.newBuilder();
     builder.setUrl(proto.getUrl());
     builder.setHeader(
@@ -116,18 +113,13 @@ public final class CallbackNexus {
     }
 
     public Object toTransferType(CallbackNexus value) {
-      return value == null
-          ? null
-          : value.toProto(support.TemporalModelConverters.currentDataConverter());
+      return value == null ? null : value.toProto();
     }
 
     public CallbackNexus fromTransferType(Object value, java.lang.reflect.Type valueType) {
       return value == null
           ? null
-          : fromProto(
-              (io.temporal.api.common.v1.Callback.Nexus) value,
-              support.TemporalModelConverters.currentDataConverter(),
-              valueType);
+          : fromProto((io.temporal.api.common.v1.Callback.Nexus) value, valueType);
     }
   }
 }

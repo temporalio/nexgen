@@ -31,10 +31,7 @@ class ProtoOneofTest {
         PauseActivityRequest.newBuilder().setActivity(ActivitySelection.type("activity")).build();
     assertEquals(
         ActivitySelection.Tag.TYPE,
-        PauseActivityRequest.fromProto(
-                request.toProto(DefaultDataConverter.STANDARD_INSTANCE),
-                DefaultDataConverter.STANDARD_INSTANCE,
-                PauseActivityRequest.class)
+        PauseActivityRequest.fromProto(request.toProto(), PauseActivityRequest.class)
             .getActivity()
             .getTag());
   }

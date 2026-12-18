@@ -55,8 +55,7 @@ public final class SignalResultResponse {
     }
   }
 
-  public io.temporal.api.workflowservice.v1.SignalWithStartWorkflowExecutionResponse toProto(
-      io.temporal.common.converter.DataConverter converter) {
+  public io.temporal.api.workflowservice.v1.SignalWithStartWorkflowExecutionResponse toProto() {
     io.temporal.api.workflowservice.v1.SignalWithStartWorkflowExecutionResponse.Builder proto =
         io.temporal.api.workflowservice.v1.SignalWithStartWorkflowExecutionResponse.newBuilder();
     if (this.started != null) proto.setStarted((this.started));
@@ -65,7 +64,6 @@ public final class SignalResultResponse {
 
   public static SignalResultResponse fromProto(
       io.temporal.api.workflowservice.v1.SignalWithStartWorkflowExecutionResponse proto,
-      io.temporal.common.converter.DataConverter converter,
       java.lang.reflect.Type modelType) {
     Builder builder = SignalResultResponse.newBuilder();
     builder.setStarted(proto.getStarted());
@@ -79,9 +77,7 @@ public final class SignalResultResponse {
     }
 
     public Object toTransferType(SignalResultResponse value) {
-      return value == null
-          ? null
-          : value.toProto(support.TemporalModelConverters.currentDataConverter());
+      return value == null ? null : value.toProto();
     }
 
     public SignalResultResponse fromTransferType(Object value, java.lang.reflect.Type valueType) {
@@ -89,7 +85,6 @@ public final class SignalResultResponse {
           ? null
           : fromProto(
               (io.temporal.api.workflowservice.v1.SignalWithStartWorkflowExecutionResponse) value,
-              support.TemporalModelConverters.currentDataConverter(),
               valueType);
     }
   }

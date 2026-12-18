@@ -77,8 +77,7 @@ public final class Alert {
     }
   }
 
-  public io.temporal.api.version.v1.Alert toProto(
-      io.temporal.common.converter.DataConverter converter) {
+  public io.temporal.api.version.v1.Alert toProto() {
     io.temporal.api.version.v1.Alert.Builder proto = io.temporal.api.version.v1.Alert.newBuilder();
     if (this.message != null) proto.setMessage((this.message));
     if (this.severity != null)
@@ -87,9 +86,7 @@ public final class Alert {
   }
 
   public static Alert fromProto(
-      io.temporal.api.version.v1.Alert proto,
-      io.temporal.common.converter.DataConverter converter,
-      java.lang.reflect.Type modelType) {
+      io.temporal.api.version.v1.Alert proto, java.lang.reflect.Type modelType) {
     Builder builder = Alert.newBuilder();
     builder.setMessage(proto.getMessage());
     builder.setSeverity(
@@ -104,18 +101,11 @@ public final class Alert {
     }
 
     public Object toTransferType(Alert value) {
-      return value == null
-          ? null
-          : value.toProto(support.TemporalModelConverters.currentDataConverter());
+      return value == null ? null : value.toProto();
     }
 
     public Alert fromTransferType(Object value, java.lang.reflect.Type valueType) {
-      return value == null
-          ? null
-          : fromProto(
-              (io.temporal.api.version.v1.Alert) value,
-              support.TemporalModelConverters.currentDataConverter(),
-              valueType);
+      return value == null ? null : fromProto((io.temporal.api.version.v1.Alert) value, valueType);
     }
   }
 }

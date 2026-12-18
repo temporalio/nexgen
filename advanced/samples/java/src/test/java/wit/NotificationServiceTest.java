@@ -189,4 +189,27 @@ class NotificationServiceTest {
         fromPayload(payload, io.temporal.api.notificationservice.v1.OnCompleteResponse.class));
     assertNotNull(fromPayload(payload, OnCompleteResponse.class));
   }
+
+  // The SDK converts the result of a Nexus handler outside a user converter scope.
+  @Test
+  void emptyResponseConvertsOutsideTheUserConverterScope() {
+    Payload payload = CONVERTER.toPayload(OnCompleteResponse.newBuilder().build()).get();
+
+    assertEquals(
+        io.temporal.api.notificationservice.v1.OnCompleteResponse.getDefaultInstance(),
+        fromPayload(payload, io.temporal.api.notificationservice.v1.OnCompleteResponse.class));
+    assertNotNull(
+        CONVERTER.fromPayload(payload, OnCompleteResponse.class, OnCompleteResponse.class));
+  }
+
+  @Test
+  void requestNeedsTheUserConverterScope() {
+    OnCompleteRequest<Completion, SourceContext> model =
+        OnCompleteRequest.<Completion, SourceContext>newBuilder()
+            .setResult(OnCompleteRequestResult.success(new Completion("completed")))
+            .build();
+
+    assertInstanceOf(
+        IllegalStateException.class, conversionFailure(() -> CONVERTER.toPayload(model)));
+  }
 }
