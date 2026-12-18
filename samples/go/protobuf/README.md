@@ -58,7 +58,7 @@ that exact name. The earlier `nexus.v1` annotations also work.
 
 Use the
 [Nexus protobuf annotations](https://github.com/nexus-rpc/nexus-proto-annotations)
-to tag services and RPCs. With Buf, add `buf.build/nexus-rpc/nexusannotations`
+to tag services and RPCs. With Buf, add `buf.build/temporalio/nexus-annotations`
 to the contract's `buf.yaml` dependencies and run `buf dep update` to resolve
 the import.
 
@@ -106,3 +106,57 @@ nexgen generates all declared services and RPCs as before.
 
 With `protoc`, pass each filter as its own `--nexgen_opt`, for example
 `--nexgen_opt=include-operation-tags=read`. Repeat the option for more tags.
+
+## Check published Nexus names with Buf
+
+From the nexgen repository root, build the Go checker for Buf's WebAssembly
+runtime. Use the same nexgen revision for code generation and the checker.
+
+```sh
+GOOS=wasip1 GOARCH=wasm go -C tools/buf-plugin-nexgen build -mod=readonly \
+  -o "$PWD/buf-plugin-nexgen.wasm" .
+```
+
+Place the artifact beside the contract repository's `buf.yaml` and add the
+plugin and rule. Keep any existing breaking rules in the `use` list.
+
+```yaml
+version: v2
+breaking:
+  use:
+    - NEXUS_OPERATION_NAME_NO_DELETE
+plugins:
+  - plugin: ./buf-plugin-nexgen.wasm
+```
+
+Run `buf breaking --against <published-input>` on the Nexus contract. The rule
+compares the service and operation names of unary RPCs between the two schemas.
+An RPC rename passes the name check when an override preserves the published
+Nexus name. Buf's `FILE` rules can still flag the protobuf rename if enabled.
+The checker uses the files selected by `buf breaking`. Generation tag filters in
+`buf.gen.yaml` apply to the bindings emitted by `buf generate`.
+
+### Run the check in CI
+
+Pin Buf and provide the same `.wasm` artifact to each check runner. The check
+job can run with Buf and the artifact alone. A published check plugin can also
+be referenced by its Buf Schema Registry name under `plugins` and pinned in
+`buf.lock` with `buf plugin update`.
+
+Compare changes against the last published Nexus contract. Use a release tag
+that can reproduce the protobuf build, or save a Buf image at publish time with
+`buf build -o published-nexus.binpb`. The image includes the annotation schema
+and other imports. Scope the check to the files that declare the Nexus contract
+when the repository also contains unrelated gRPC APIs.
+
+```sh
+buf breaking --path proto/approvals --against published-nexus.binpb
+```
+
+When changing the naming rules, run the parity test from the nexgen repository
+root. It builds the Wasm checker and compares its decisions with the Rust name
+resolver used by code generation.
+
+```sh
+cargo test --locked --all-features --test buf_nexus_breaking -- --ignored
+```
