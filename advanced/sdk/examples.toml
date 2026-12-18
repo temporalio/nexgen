@@ -1,12 +1,16 @@
+[notification-service]
+languages = ["dotnet", "go", "python", "typescript", "java"]
+descriptors = "temporal"
+support_package = { typescript = "../../system/support" }
+java_package_name = "io.temporal.internal.nexus.notifications"
+
 [workflow-service]
 languages = ["dotnet", "go", "python", "typescript", "java"]
 targets = ["workflow"]
-system_nexus = true
 descriptors = "temporal"
 
 [stream-service]
 languages = ["dotnet", "python", "typescript"]
-system_nexus = true
 descriptors = ["temporal_api.bin", "streams.bin"]
 
 [stream-service.workflow]

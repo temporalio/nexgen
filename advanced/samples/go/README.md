@@ -3,16 +3,16 @@
 WIT-generated packages live in directories such as `protobackedshowcase/` and
 `protooneof/`. Hand-written converters live in [`support/`](support/) for
 ordinary Nexus samples and [`systemsupport/`](systemsupport/) for System Nexus
-samples. Workflow service is validated inside the real SDK instead; see
+samples. Workflow and notification services are validated inside the real SDK
+instead; see
 [SDK integration](../../sdk/README.md).
 
-The models-only notification sample generates System Nexus implementations in
-`notificationservice/` and unprefixed aliases in `notificationservice_facade/`
-without selecting a caller target. Its SDK transfer converters encode success
-values and source context as Temporal payloads and convert failure cases to
-Temporal failures. `protooneof/` and `protogeneric/` exercise related conversion
-paths with optional oneofs, nested generic records, and single-value `Payloads`
-carriers.
+The SDK-native notification fixture generates System Nexus implementations in
+the SDK's `internal` package and public aliases in `temporalnexus`, without
+selecting a caller target. Its SDK tests exercise generic payloads, raw values,
+failures, and optional source context. `protooneof/` and `protogeneric/`
+exercise related conversion paths with optional oneofs, nested generic records,
+and single-value `Payloads` carriers.
 
 ## Using the support package
 

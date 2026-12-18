@@ -200,14 +200,14 @@ export function payloadToValue<T>(
   );
 }
 
-export function failureFromProto(proto: temporal.api.failure.v1.IFailure): Error {
+export function errorFromFailure(proto: temporal.api.failure.v1.IFailure): Error {
   return common.defaultFailureConverter.failureToError(
     proto,
     configuredPayloadConverter(),
   );
 }
 
-export function failureToProto(failure: Error): temporal.api.failure.v1.IFailure {
+export function errorToFailure(failure: Error): temporal.api.failure.v1.IFailure {
   return common.defaultFailureConverter.errorToFailure(
     failure,
     configuredPayloadConverter(),

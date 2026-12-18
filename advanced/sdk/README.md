@@ -1,10 +1,10 @@
 # SDK integration fixtures and validation
 
-`workflow-service.wit` and `stream-service.wit` are SDK-native fixtures. Do not
-make them independently executable as samples. Validate their generated APIs and
-behavior inside the actual SDKs. Workflow-service tests run in all five SDKs;
-stream runtime tests run only in Python. .NET and TypeScript also have stream
-review snapshots.
+`workflow-service.wit`, `stream-service.wit`, and `notification-service.wit` are
+SDK-native fixtures. Do not make them independently executable as samples.
+Validate their generated APIs and behavior inside the actual SDKs.
+Workflow-service tests run in all five SDKs; stream runtime tests run only in
+Python. .NET and TypeScript also have stream review snapshots.
 
 Run these opt-in stages from the nexgen repository root. They are not included
 in bare `cargo validate` and download SDK dependencies. Install the relevant
@@ -21,10 +21,9 @@ cargo validate sdk-java --verbose
 Each stage builds the current nexgen source with `advanced`, then generates and
 tests bindings in an isolated SDK worktree. Uncommitted nexgen changes,
 including WIT and support files, are included; uncommitted SDK changes are not.
-The staged inputs are the two WIT fixtures here,
-`advanced/samples/inputs/deps/nexus-temporal-types/`, and
-`advanced/samples/inputs/notification-service.wit`. Notification is included
-because SDK generators process it in the same invocation.
+The staged inputs are the WIT fixtures here and
+`advanced/samples/inputs/deps/nexus-temporal-types/`. Notifications use System
+Nexus conversion in all five languages.
 
 `xtask/src/validate/sdk.rs` implements these stages, with unit tests in the
 normal Rust suite. Logs are always written under `target/validate-logs/`;
@@ -35,13 +34,17 @@ normal Rust suite. Logs are always written under `target/validate-logs/`;
 Checked-in output under `generated/<language>/<fixture>/[<child>/]` makes
 generated API changes visible in nexgen diffs. `examples.toml` uses the same
 configuration format as the standalone samples: it declares each fixture's
-languages, targets, System Nexus bindings, descriptors, and optional child
-configurations. Descriptor names resolve under `../samples/descriptors/`.
+languages, targets, descriptors, and optional child configurations. System Nexus
+defaults to enabled for SDK fixtures; standalone samples still opt in.
+Descriptor names resolve under `../samples/descriptors/`. `support_package` maps
+languages to SDK support imports, and `java_package_name` selects the Java
+package. Child configurations inherit these settings with the same replacement
+rules as other options.
 
 Regenerate the workflow-service and stream-service snapshots with:
 
 ```sh
-cargo build-examples --format wit workflow-service stream-service
+cargo build-examples --format wit workflow-service stream-service notification-service
 ```
 
 Use `--lang` for languages enabled in `examples.toml`. For example:
@@ -76,16 +79,16 @@ not mocks, standalone facades, or sample-only import adapters.
 
 ## SDK baselines
 
-The SDK submodules under `repos/` record the exact commits used in CI. These
-temporary baselines provide capabilities not yet available together on SDK
-mainline:
+The SDK submodules under `repos/` record the exact commits used in CI.
+TypeScript uses mainline. These temporary baselines provide capabilities not yet
+available together on the other SDKs' mainlines:
 
-| SDK        | Upstream dependency                                                                                                                                                                           | Required capabilities                                                                    |
-| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| Go         | [#2914](https://github.com/temporalio/sdk-go/pull/2914)                                                                                                                                       | Destination storage routing                                                              |
-| Python     | [#2129](https://github.com/temporalio/sdk-python/pull/2129), atop [#2128](https://github.com/temporalio/sdk-python/pull/2128)                                                                 | Stream models, client and workflow generation, stream runtime, typed client interception |
-| TypeScript | [#2720](https://github.com/temporalio/sdk-typescript/pull/2720)                                                                                                                               | Destination storage routing                                                              |
-| .NET       | [#1060](https://github.com/temporalio/sdk-dotnet/pull/1060), atop [#1056](https://github.com/temporalio/sdk-dotnet/pull/1056) and [#1048](https://github.com/temporalio/sdk-dotnet/pull/1048) | Optional notification context, destination storage routing, interceptor dispatch         |
+| SDK    | Upstream dependency                                                                                                                                                                           | Required capabilities                                                                    |
+| ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| Go     | [#3003](https://github.com/temporalio/sdk-go/pull/3003)                                                                                                                                       | Protobuf-request serialization context lookup                                            |
+| Java   | [#3286](https://github.com/temporalio/sdk-java/pull/3286), atop [#3284](https://github.com/temporalio/sdk-java/pull/3284)                                                                     | Notification models, System Nexus worker decoding                                        |
+| Python | [#2129](https://github.com/temporalio/sdk-python/pull/2129), atop [#2128](https://github.com/temporalio/sdk-python/pull/2128)                                                                 | Stream models, client and workflow generation, stream runtime, typed client interception |
+| .NET   | [#1060](https://github.com/temporalio/sdk-dotnet/pull/1060), atop [#1056](https://github.com/temporalio/sdk-dotnet/pull/1056) and [#1048](https://github.com/temporalio/sdk-dotnet/pull/1048) | Optional notification context, destination storage routing, interceptor dispatch         |
 
 Use mainline once it contains the required SDK changes and consumes the matching
 released nexgen and API definitions. The
@@ -131,6 +134,14 @@ and `tests/contrib/streams/`.
 plus the concurrent destination-storage/replay case in
 `Worker/ExternalStorageTargetTests.cs`.
 
+Python also selects `tests/nexus/test_notifications.py` and
+`tests/nexus/test_nexus_handler_callbacks.py`; TypeScript runs
+`packages/common/src/__tests__/test-notification-models.ts`. Go runs the native
+`temporalnexus` suite, including `TestNotificationModels`. Java selects
+`NotificationModelsTest` and `NexusWorkerTest`, covering notification round
+trips, payload traversal, and worker decoding of generic notification envelopes
+with and without external storage.
+
 Go runs its canonical integration-test command with `-dev-server`; the other
 suites start their own local server using their SDK's pinned download and
 dynamic configuration. The runner removes external-server and skip overrides so
@@ -139,10 +150,10 @@ runner's exit status. Reports and logs are retained for diagnostics, not parsed
 for additional success criteria. Compilation alone is never a successful SDK
 validation.
 
-Python also runs basedpyright over the generated System Nexus package, its
-support module, the client interceptor and transport implementations, the
-consuming workflow runtime, and the selected SDK tests. Whole-SDK linting of
-unrelated features remains the SDK's own CI responsibility.
+Python also runs basedpyright over the SDK's full configured scope using
+`basedpyrightconfig.json`, including the regenerated packages and SDK consumers.
+Its locked dependencies and extras are synchronized before checking. The runtime
+tests remain selected by the compatibility stage.
 
 Isolated worktrees, generated sources, and server logs are retained under
 `target/sdk-validation/<language>-*/`. Native reports are in each worktree's

@@ -15,6 +15,14 @@ import (
 	oneof "go.temporal.io/sdk/advanced/samples/go/protooneof"
 )
 
+type completion struct {
+	Message string
+}
+
+type sourceContext struct {
+	WorkflowID string
+}
+
 func TestNestedProtoGeneric(t *testing.T) {
 	dc := converter.GetDefaultDataConverter()
 	model := generic.PayloadBackedEnvelope[completion, sourceContext]{

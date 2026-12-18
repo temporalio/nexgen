@@ -8,7 +8,7 @@ import typing_extensions
 import temporalio.api.notificationservice.v1.request_response_pb2
 import temporalio.converter
 
-import temporal_support as _support
+import temporalio.nexus.system._support as _support
 
 
 OutputT = typing.TypeVar("OutputT")

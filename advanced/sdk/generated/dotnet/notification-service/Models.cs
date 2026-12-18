@@ -6,7 +6,7 @@ using System;
 using System.CodeDom.Compiler;
 using System.Collections.Generic;
 
-namespace Nexgen.NotificationService
+namespace Temporalio.Workflows
 {
 
     /// <summary>
@@ -64,10 +64,10 @@ namespace Nexgen.NotificationService
             switch (wire.ResultCase)
             {
                 case Temporalio.Api.NotificationService.V1.OnCompleteRequest.ResultOneofCase.Success:
-                    resultOneof = new OnCompleteRequestResult<TOutput>.Success(Nexgen.Support.ProtoExtensions.FromPayload<TOutput>(wire.Success));
+                    resultOneof = new OnCompleteRequestResult<TOutput>.Success(Temporalio.Nexus.SystemNexus.ProtoExtensions.FromPayload<TOutput>(wire.Success));
                     break;
                 case Temporalio.Api.NotificationService.V1.OnCompleteRequest.ResultOneofCase.Failure:
-                    resultOneof = new OnCompleteRequestResult<TOutput>.Failure(Nexgen.Support.ProtoExtensions.FromFailureProto(wire.Failure));
+                    resultOneof = new OnCompleteRequestResult<TOutput>.Failure(Temporalio.Nexus.SystemNexus.ProtoExtensions.FromFailureProto(wire.Failure));
                     break;
                 default:
                     throw new System.InvalidOperationException("missing required field OnCompleteRequest.Result");
@@ -75,7 +75,7 @@ namespace Nexgen.NotificationService
 
             return new OnCompleteRequest<TOutput, TSourceContext>(resultOneof)
             {
-                SourceContext = wire.SourceContext == null ? default : (Nexgen.Support.ProtoExtensions.FromPayload<TSourceContext>(wire.SourceContext)),
+                SourceContext = wire.SourceContext == null ? default : (Temporalio.Nexus.SystemNexus.ProtoExtensions.FromPayload<TSourceContext>(wire.SourceContext)),
             };
         }
 
@@ -85,17 +85,17 @@ namespace Nexgen.NotificationService
             switch (Result)
             {
                 case OnCompleteRequestResult<TOutput>.Success successCase:
-                    proto.Success = Nexgen.Support.ProtoExtensions.ToPayload(successCase.Value);
+                    proto.Success = Temporalio.Nexus.SystemNexus.ProtoExtensions.ToPayload(successCase.Value);
                     break;
                 case OnCompleteRequestResult<TOutput>.Failure failureCase:
-                    proto.Failure = Nexgen.Support.ProtoExtensions.ToFailureProto(failureCase.Value);
+                    proto.Failure = Temporalio.Nexus.SystemNexus.ProtoExtensions.ToFailureProto(failureCase.Value);
                     break;
                 default:
                     throw new System.InvalidOperationException("missing required field OnCompleteRequest.Result");
             }
             if (SourceContext is { } sourceContext)
             {
-                proto.SourceContext = Nexgen.Support.ProtoExtensions.ToPayload(sourceContext);
+                proto.SourceContext = Temporalio.Nexus.SystemNexus.ProtoExtensions.ToPayload(sourceContext);
             }
             return proto;
         }

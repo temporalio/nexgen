@@ -568,7 +568,7 @@ mod system_nexus_root_tests {
     use crate::descriptors::DescriptorIndex;
     use crate::language::Language;
 
-    /// Plans a sample input in System Nexus mode and passes its leaves to `f`.
+    /// Plans an authored input in System Nexus mode and passes its leaves to `f`.
     fn with_leaves<T>(input: &str, f: impl FnOnce(&[&ApiSpecLeaf<PlannedFamily>]) -> T) -> T {
         let _config = crate::nexgen_config::scope(crate::nexgen_config::NexgenConfig {
             system_nexus: true,
@@ -577,10 +577,7 @@ mod system_nexus_root_tests {
         let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
         let spec = crate::parser::load_api_spec_from_wit_for_language_with_inputs(
             Language::Java,
-            &[
-                root.join("advanced/samples/inputs").join(input),
-                root.join("advanced/samples/inputs/deps"),
-            ],
+            &[root.join(input), root.join("advanced/samples/inputs/deps")],
         )
         .unwrap();
         let descriptors =
@@ -603,7 +600,7 @@ mod system_nexus_root_tests {
     #[test]
     fn top_level_models_of_an_interface_without_operations_are_roots() {
         assert_eq!(
-            roots("notification-service.wit"),
+            roots("advanced/sdk/notification-service.wit"),
             [
                 "temporal.api.notificationservice.v1.OnCompleteRequest",
                 "temporal.api.notificationservice.v1.OnCompleteResponse",
@@ -630,7 +627,7 @@ mod system_nexus_root_tests {
     #[test]
     fn a_model_without_a_payload_field_takes_no_converter() {
         assert_eq!(
-            converter_messages("notification-service.wit"),
+            converter_messages("advanced/sdk/notification-service.wit"),
             ["temporal.api.notificationservice.v1.OnCompleteRequest"]
         );
     }
@@ -639,12 +636,12 @@ mod system_nexus_root_tests {
     fn a_model_takes_a_converter_if_a_nested_model_does() {
         // CancelWorkflowRequest holds only a WorkflowExecution, which has no payload field.
         assert_eq!(
-            converter_messages("start-workflow.wit"),
+            converter_messages("advanced/samples/inputs/start-workflow.wit"),
             ["temporal.api.workflowservice.v1.StartWorkflowExecutionRequest"]
         );
         // ComputeConfigScalingGroup has no payload field, but it holds models that do.
         assert!(
-            converter_messages("proto-generic.wit")
+            converter_messages("advanced/samples/inputs/proto-generic.wit")
                 .contains(&"temporal.api.compute.v1.ComputeConfigScalingGroup".to_string())
         );
     }
@@ -653,7 +650,7 @@ mod system_nexus_root_tests {
     fn a_model_that_another_model_references_is_not_a_root() {
         // PauseActivityRequest references WorkflowExecution.
         assert_eq!(
-            roots("proto-oneof.wit"),
+            roots("advanced/samples/inputs/proto-oneof.wit"),
             [
                 "temporal.api.update.v1.Outcome",
                 "temporal.api.workflowservice.v1.PauseActivityRequest",

@@ -129,6 +129,7 @@ pub(super) fn validate(root: &Path, language: &str, log: &mut ValidationLog) -> 
             &root,
             &checkout.join("temporal-serviceclient/src/main/proto/nexus"),
             "workflow-service.wit",
+            "notification-service.wit",
         )?;
         return validate_java(&checkout, &binary, &mut runner);
     }
@@ -143,6 +144,7 @@ pub(super) fn validate(root: &Path, language: &str, log: &mut ValidationLog) -> 
         &root,
         &core.join("crates/protos/protos/api_upstream/nexus"),
         "workflow-service.wit",
+        "notification-service.wit",
     )?;
     match language {
         "python" => validate_python(&checkout, &reports, &mut runner),
@@ -176,6 +178,10 @@ fn validate_java(checkout: &Path, binary: &Path, runner: &mut Runner<'_>) -> Res
             "--tests",
             "io.temporal.internal.nexus.system.*",
             "--tests",
+            "io.temporal.nexus.NotificationModelsTest",
+            "--tests",
+            "io.temporal.internal.worker.NexusWorkerTest",
+            "--tests",
             "io.temporal.internal.payload.storage.ExternalStorageRunnerTest",
             ":temporal-serviceclient:test",
             "--tests",
@@ -206,6 +212,7 @@ fn validate_go(
         root,
         &local_api.join("systemnexus"),
         "workflowservice/v1/workflow-service.wit",
+        "notificationservice/v1/notification-service.wit",
     )?;
     runner.run(
         checkout,
@@ -217,6 +224,7 @@ fn validate_go(
         ],
     )?;
     runner.run(checkout, "go", &["run", "./internal/cmd/system-nexus-gen"])?;
+    runner.run(checkout, "go", &["test", "./temporalnexus"])?;
     runner.run(checkout, "go", &["test", "-run=^$", "./..."])?;
     runner.run(
         &checkout.join("internal/cmd/build"),
@@ -262,26 +270,18 @@ fn validate_python(checkout: &Path, reports: &Path, runner: &mut Runner<'_>) -> 
         "uv",
         &["run", "--no-sync", "maturin", "develop", "--uv"],
     )?;
-    // Catch broken generated exports before workflow tests retry until timeout.
+    // Maturin can change dependencies while installing the bridge. Restore the
+    // SDK lockfile before checking exports and consumers or starting workflow tests.
     runner.run(
         checkout,
         "uv",
         &[
             "run",
-            "--no-sync",
+            "--locked",
+            "--all-extras",
             "basedpyright",
             "--project",
             "basedpyrightconfig.json",
-            "temporalio/nexus/system",
-            "temporalio/client/_interceptor.py",
-            "temporalio/client/_impl.py",
-            "temporalio/client/_nexus.py",
-            "temporalio/client/_stream_store.py",
-            "temporalio/worker/_workflow_instance.py",
-            "tests/nexus/test_temporal_system_nexus.py",
-            "tests/nexus/test_streams.py",
-            "tests/nexus/test_streams_with_worker.py",
-            "tests/worker/test_workflow_streams.py",
         ],
     )?;
     let report = reports.join("python.xml");
@@ -293,6 +293,8 @@ fn validate_python(checkout: &Path, reports: &Path, runner: &mut Runner<'_>) -> 
             "--no-sync",
             "pytest",
             "tests/nexus/test_temporal_system_nexus.py",
+            "tests/nexus/test_notifications.py",
+            "tests/nexus/test_nexus_handler_callbacks.py",
             "tests/nexus/test_streams.py",
             "tests/nexus/test_streams_with_worker.py",
             "tests/worker/test_workflow_streams.py",
@@ -326,9 +328,19 @@ fn validate_typescript(checkout: &Path, reports: &Path, runner: &mut Runner<'_>)
         "pnpm",
         &[
             "exec",
-            "tsx",
+            "node",
             "../../scripts/ava-ci.ts",
             "./lib/test-integration-system-nexus.cloud-unavailable.js",
+        ],
+    )?;
+    runner.run(
+        &checkout.join("packages/common"),
+        "pnpm",
+        &[
+            "exec",
+            "node",
+            "../../scripts/ava-ci.ts",
+            "./lib/__tests__/test-notification-models.js",
         ],
     )
 }
@@ -407,17 +419,24 @@ impl Runner<'_> {
     }
 }
 
-fn stage_wit(root: &Path, destination: &Path, workflow_path: &str) -> Result<()> {
+fn stage_wit(
+    root: &Path,
+    destination: &Path,
+    workflow_path: &str,
+    notification_path: &str,
+) -> Result<()> {
     let shared = root.join("advanced/samples/inputs");
     io_at(destination, fs::create_dir_all(destination))?;
     let workflow = destination.join(workflow_path);
     let parent = workflow.parent().unwrap();
     io_at(parent, fs::create_dir_all(parent))?;
     copy_file(&root.join("advanced/sdk/workflow-service.wit"), &workflow)?;
-    // Native SDK generation emits notification models in the same invocation.
+    let notification = destination.join(notification_path);
+    let parent = notification.parent().unwrap();
+    io_at(parent, fs::create_dir_all(parent))?;
     copy_file(
-        &shared.join("notification-service.wit"),
-        &destination.join("notification-service.wit"),
+        &root.join("advanced/sdk/notification-service.wit"),
+        &notification,
     )?;
     copy_file(
         &root.join("advanced/sdk/stream-service.wit"),
@@ -526,7 +545,13 @@ mod tests {
         let other = temp.path().join("deps/other/model.wit");
         fs::create_dir_all(other.parent().unwrap()).unwrap();
         fs::write(&other, "upstream").unwrap();
-        stage_wit(&root, temp.path(), "workflow-service.wit").unwrap();
+        stage_wit(
+            &root,
+            temp.path(),
+            "workflow-service.wit",
+            "notification-service.wit",
+        )
+        .unwrap();
         assert!(!stale.exists());
         assert_eq!(read(&other).unwrap(), "upstream");
         assert_eq!(
@@ -537,8 +562,22 @@ mod tests {
             read(&temp.path().join("stream-service.wit")).unwrap(),
             read(&root.join("advanced/sdk/stream-service.wit")).unwrap(),
         );
+        assert_eq!(
+            read(&temp.path().join("notification-service.wit")).unwrap(),
+            read(&root.join("advanced/sdk/notification-service.wit")).unwrap(),
+        );
         let go = temp.path().join("go-wit");
-        stage_wit(&root, &go, "workflowservice/v1/workflow-service.wit").unwrap();
+        stage_wit(
+            &root,
+            &go,
+            "workflowservice/v1/workflow-service.wit",
+            "notificationservice/v1/notification-service.wit",
+        )
+        .unwrap();
+        assert_eq!(
+            read(&go.join("notificationservice/v1/notification-service.wit")).unwrap(),
+            read(&root.join("advanced/sdk/notification-service.wit")).unwrap(),
+        );
         assert_eq!(
             read(&go.join("workflowservice/v1/workflow-service.wit")).unwrap(),
             read(&root.join("advanced/sdk/workflow-service.wit")).unwrap(),
@@ -553,7 +592,10 @@ mod tests {
             ("python", &["temporalio/nexus/system/_support.py"][..]),
             (
                 "typescript",
-                &["packages/workflow/src/nexus/system/support.ts"][..],
+                &[
+                    "packages/workflow/src/nexus/system/support.ts",
+                    "packages/common/src/nexus/system/support.ts",
+                ][..],
             ),
             (
                 "dotnet",
