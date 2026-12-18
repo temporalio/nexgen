@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.17] - 2026-12-18
+
+### Fixed
+
+- Java and Go System Nexus models no longer require the data converter when no field uses it.
+
 ## [0.2.16] - 2026-12-17
 
 ### Added
