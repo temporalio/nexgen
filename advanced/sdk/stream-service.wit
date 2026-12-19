@@ -241,13 +241,16 @@ interface stream-service {
     constructor(ref: stream-ref, created: option<bool>);
 
     // The Workflow `append` has no `producer`, because the request field has a Workflow source.
-    /// @nexus.doc "Append values, and return the offsets of the batch."
+    // `append` is sync because it doesn't wait for the Store.
+    /// @nexus.doc "Append values. The call returns before the Store writes them."
     /// @nexus.operation "append-records"
     /// @nexus.varargs "records"
+    /// @nexus.impl targets="workflow" python="workflow_append_records" sync="true"
+    /// @nexus.impl targets="client" python="client_append_records" sync="true"
     append: func(
       records: list<append-record>,
       producer: option<producer>,
-    ) -> append-records-response;
+    );
 
     /// @nexus.doc
     ///   "Read one page of Records. The poll iterator keeps reading after a page with no Record."

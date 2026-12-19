@@ -45,19 +45,6 @@ async def _start_system_nexus_operation(
         )
     if (
         input.service == "temporal.api.streamservice.v1.StreamService"
-        and input.operation_name == "AppendRecords"
-    ):
-        typed_input = typing.cast(
-            "StartNexusOperationInput[models.AppendRecordsRequest[typing.Any], models.AppendRecordsResponse]",
-            input,
-        )
-        # The dispatch check above establishes that this operation's response type is _OutputT.
-        return typing.cast(
-            "temporalio.workflow.NexusOperationHandle[_OutputT]",
-            await interceptor.start_append_records(typed_input.input),
-        )
-    if (
-        input.service == "temporal.api.streamservice.v1.StreamService"
         and input.operation_name == "ReadRecords"
     ):
         typed_input = typing.cast(
@@ -107,11 +94,12 @@ class _SystemNexusWorkflowOutboundInterceptorBase(abc.ABC):
             request, output_type
         )
 
-    async def start_append_records(
-        self, request: models.AppendRecordsRequest[typing.Any]
-    ) -> temporalio.workflow.NexusOperationHandle[models.AppendRecordsResponse]:
+    def start_append_records(
+        self,
+        request: models.AppendRecordsRequest[typing.Any],
+    ) -> None:
         """Intercept the AppendRecords operation."""
-        return await self._next_system_nexus_interceptor().start_append_records(request)
+        return self._next_system_nexus_interceptor().start_append_records(request)
 
     async def start_read_records(
         self,
@@ -173,28 +161,11 @@ class _SystemNexusWorkflowOutboundInterceptorTerminal(abc.ABC):
             )
         )
 
-    async def start_append_records(
-        self, request: models.AppendRecordsRequest[typing.Any]
-    ) -> temporalio.workflow.NexusOperationHandle[models.AppendRecordsResponse]:
-        from temporalio.worker._interceptor import StartNexusOperationInput
-        from temporalio.nexus.system import TEMPORAL_SYSTEM_ENDPOINT
-        from temporalio.workflow import NexusOperationCancellationType
-
-        return await self._schedule_system_nexus_operation(
-            StartNexusOperationInput(
-                endpoint=TEMPORAL_SYSTEM_ENDPOINT,
-                service="temporal.api.streamservice.v1.StreamService",
-                operation="AppendRecords",
-                input=request,
-                output_type=models.AppendRecordsResponse,
-                schedule_to_close_timeout=None,
-                schedule_to_start_timeout=None,
-                start_to_close_timeout=None,
-                cancellation_type=NexusOperationCancellationType.WAIT_COMPLETED,
-                headers=None,
-                summary=None,
-            )
-        )
+    @abc.abstractmethod
+    def start_append_records(
+        self,
+        request: models.AppendRecordsRequest[typing.Any],
+    ) -> None: ...
 
     async def start_read_records(
         self,

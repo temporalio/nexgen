@@ -24,6 +24,7 @@ of `@nexus` directives.
   - [Resource Return Binding](#resource-return-binding)
   - [Closing a Resource](#closing-a-resource)
   - [Variadic Items](#variadic-items)
+  - [Method Implementations](#method-implementations)
   - [Edge Cases and Error Conditions](#edge-cases-and-error-conditions)
 - [Proto-Backed Models](#proto-backed-models)
   - [Transfer-Type Conversion](#transfer-type-conversion)
@@ -934,6 +935,34 @@ resource %stream {
 ```python
 async def publish(self, *records: BodyT) -> int: ...
 ```
+
+### Method Implementations
+
+`@nexus.impl` makes a System Nexus resource method call an SDK support function,
+not its operation. The function calls the operation hook of the outbound
+interceptors, and the SDK implements the operation at the end of the chain, so
+the method makes no Nexus call. Only Python generates it.
+
+- `targets` is `workflow` or `client`, one per directive, because the client
+  function also takes the Nexus client and the RPC options.
+- `python` is the function in the SDK's `_support` module.
+- `sync="true"` makes the method and the hook a plain `def`.
+- `returns` is the WIT type that the method returns, and it must be the
+  operation output. Without it, the method returns `None`.
+
+```wit
+resource %stream {
+  /// @nexus.operation "append-records"
+  /// @nexus.impl targets="workflow" python="workflow_append" sync="true"
+  /// @nexus.impl targets="client" python="client_append" sync="true"
+  append: func(records: list<append-record>);
+}
+```
+
+nexgen refuses it on a method that has a WIT result, binds no operation, or
+shares its operation, on a `@nexus.poll` operation, on a Workflow operation with
+no `@nexus.api-omit`, and with a `returns` that isn't the operation output or is
+generic.
 
 ### Edge Cases and Error Conditions
 
@@ -1925,6 +1954,7 @@ below, such as protobuf bindings, function signatures, and conflicting options.
 | `@nexus.add-rpc-compatible-with`        | type alias                                                                                    |
 | `@nexus.close`                          | resource method                                                                               |
 | `@nexus.varargs`                        | resource method                                                                               |
+| `@nexus.impl`                           | resource method                                                                               |
 
 <!-- annotation-placements:end -->
 
@@ -2001,6 +2031,7 @@ The catalog currently declares these restrictions:
 | `@nexus.poll`                           | python               | required                |
 | `@nexus.context-propagation`            | go, java             | required                |
 | `@nexus.merge-from-function`            | java                 | not required by catalog |
+| `@nexus.impl`                           | python               | required                |
 
 <!-- annotation-availability:end -->
 
@@ -2837,6 +2868,17 @@ Marks the method that ends the resource. Its parameters must be optional. See
 
 The method takes the items of that list parameter as positional arguments. See
 [Variadic Items](#variadic-items).
+
+---
+
+### @nexus.impl
+
+**Placement:** Resource method **Syntax:**
+`@nexus.impl targets="<target>" python="<function>"`, with optional
+`sync="true"` and `returns="<type>"`
+
+The method calls an SDK support function in place of its operation. See
+[Method Implementations](#method-implementations).
 
 ---
 

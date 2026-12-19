@@ -21,6 +21,7 @@ if typing.TYPE_CHECKING:
     import temporalio.activity
     import temporalio.client
     from temporalio.nexus.system.stream_service.models import (
+        AppendRecordsRequest,
         Producer,
         ReadRecordsRequest,
         ReadRecordsResponse,
@@ -212,6 +213,34 @@ def resume_read_request(
     request: "ReadRecordsRequest[_BodyT]", item: "StreamRecord[_BodyT]"
 ) -> "ReadRecordsRequest[_BodyT]":
     return dataclasses.replace(request, after_offset=item.offset)
+
+
+# The Stream support functions call the hook at the top of the outbound chain, so each
+# interceptor sees the call before the SDK implements it at the end of the chain.
+
+
+def workflow_append_records(request: "AppendRecordsRequest[typing.Any]") -> None:
+    from temporalio.workflow import _Runtime
+
+    _Runtime.current().workflow_outbound_interceptor().start_append_records(request)
+
+
+def client_append_records(
+    nexus_client: "temporalio.client.NexusClient[typing.Any]",
+    request: "AppendRecordsRequest[typing.Any]",
+    *,
+    rpc_metadata: collections.abc.Mapping[str, str | bytes] | None,
+    rpc_timeout: timedelta | None,
+) -> None:
+    _client_of(nexus_client)._impl.start_append_records(
+        request, rpc_metadata=rpc_metadata, rpc_timeout=rpc_timeout
+    )
+
+
+def _client_of(
+    nexus_client: "temporalio.client.NexusClient[typing.Any]",
+) -> "temporalio.client.Client":
+    return nexus_client._client  # type: ignore[attr-defined]
 
 
 def retry_policy_from_proto(
