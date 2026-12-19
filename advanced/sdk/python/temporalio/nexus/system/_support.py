@@ -4,7 +4,6 @@ import typing
 from datetime import datetime, timedelta
 
 import google.protobuf.duration_pb2
-import google.protobuf.message
 import google.protobuf.timestamp_pb2
 
 import temporalio.api.common.v1.message_pb2 as common_pb2
@@ -15,13 +14,18 @@ import temporalio.api.workflow.v1
 import temporalio.common
 import temporalio.converter
 import temporalio.nexus.system
-from temporalio.converter._payload_converter import _get_transfer_type_converter
 
 if typing.TYPE_CHECKING:
     import temporalio.activity
     import temporalio.client
     from temporalio.nexus.system.stream_service.models import (
         AppendRecordsRequest,
+        CreateStreamRequest,
+        CreateStreamResult,
+        DescribeStreamRequest,
+        DescribeStreamResponse,
+        FlushStreamRequest,
+        FlushStreamResponse,
         Producer,
         ReadRecordsRequest,
         ReadRecordsResponse,
@@ -30,7 +34,6 @@ if typing.TYPE_CHECKING:
     )
 
 _BodyT = typing.TypeVar("_BodyT")
-_ModelT = typing.TypeVar("_ModelT")
 
 
 class SignalWithStartWorkflowModelRequest(typing.Protocol):
@@ -39,51 +42,21 @@ class SignalWithStartWorkflowModelRequest(typing.Protocol):
     workflow: str | collections.abc.Callable[..., collections.abc.Awaitable[object]]
 
 
-def model_to_proto(
-    model: object,
-    payload_converter: temporalio.converter.PayloadConverter,
-    failure_converter: temporalio.converter.FailureConverter,
-) -> google.protobuf.message.Message:
-    """Convert a system Nexus model to its proto message, with no payload in between."""
-    converter = _get_transfer_type_converter(type(model))
-    if converter is None:
-        raise TypeError(f"{type(model).__name__} is not a system Nexus model")
-    with temporalio.nexus.system._user_converter_context(
-        temporalio.nexus.system._SystemNexusUserConverters(
-            payload_converter, failure_converter
-        )
-    ):
-        return converter.to_transfer_type(model)
-
-
-def model_from_proto(
-    proto: google.protobuf.message.Message,
-    model_type: type[_ModelT],
-    payload_converter: temporalio.converter.PayloadConverter,
-    failure_converter: temporalio.converter.FailureConverter,
-) -> _ModelT:
-    """Convert a proto message to the system Nexus model of ``model_type``."""
-    converter = _get_transfer_type_converter(model_type)
-    if converter is None:
-        raise TypeError(f"{model_type} is not a system Nexus model")
-    with temporalio.nexus.system._user_converter_context(
-        temporalio.nexus.system._SystemNexusUserConverters(
-            payload_converter, failure_converter
-        )
-    ):
-        return converter.from_transfer_type(proto, model_type)
-
-
 def default_producer(
     nexus_client: "temporalio.client.NexusClient[typing.Any]",
 ) -> "Producer":
-    """Return the Producer of a write of Activity or client code."""
+    """Return the Producer for a write from Activity code or from a client.
+
+    In an Activity, the write belongs to the current attempt of that Activity. Outside
+    one, it belongs to the client. A client has one random Producer id for its whole
+    life, and no attempt, so a Store never fences its writes.
+    """
     import temporalio.activity
     from temporalio.nexus.system.stream_service import models
 
     if temporalio.activity.in_activity():
         return activity_producer(temporalio.activity.info())
-    client: temporalio.client.Client = nexus_client._client  # type: ignore[attr-defined]
+    client = _client_of(nexus_client)
     return models.Producer(
         kind=models.ProducerKindClient(
             models.ClientProducer(
@@ -94,7 +67,11 @@ def default_producer(
 
 
 def workflow_producer() -> "Producer":
-    """Leave task identity and attempt for Core to set from the current Workflow Task."""
+    """Return the Producer for a write from Workflow code.
+
+    It leaves the Workflow Task id at zero and the attempt empty. Only Core knows the
+    current Workflow Task, so Core fills them in when it sends the write.
+    """
     from temporalio.nexus.system.stream_service import models
     from temporalio.workflow import info
 
@@ -111,12 +88,16 @@ def workflow_producer() -> "Producer":
 
 
 def activity_producer(info: "temporalio.activity.Info") -> "Producer":
-    """Return the Producer of an attempt of an Activity, of the kind of the Activity."""
+    """Return the Producer for the current attempt of an Activity.
+
+    Local, Workflow and Standalone Activities each have their own kind of Producer,
+    because each kind has different ids that stay the same across retries.
+    """
     from temporalio.nexus.system.stream_service import models
 
     workflow_id, run_id = info.workflow_id or "", info.workflow_run_id or ""
     if info.is_local:
-        task = info.workflow_task
+        task = info._workflow_task
         if task is None:
             raise RuntimeError(
                 "Local Activity has no Workflow Task, which its Producer requires"
@@ -126,7 +107,7 @@ def activity_producer(info: "temporalio.activity.Info") -> "Producer":
             raise RuntimeError(
                 "Local Activity has no scheduling origin for its Producer"
             )
-        workflow_task_id, activity_id = origin
+        seq, activity_id = origin
         local_attempt = models.LocalActivityAttempt(
             task=models.WorkflowTaskAttempt(
                 started_event_id=task.started_event_id,
@@ -143,7 +124,7 @@ def activity_producer(info: "temporalio.activity.Info") -> "Producer":
                     namespace=info.namespace,
                     workflow_id=workflow_id,
                     run_id=run_id,
-                    workflow_task_id=workflow_task_id,
+                    seq=seq,
                     activity_id=activity_id,
                     attempt=local_attempt,
                 )
@@ -154,7 +135,8 @@ def activity_producer(info: "temporalio.activity.Info") -> "Producer":
         attempt=info.attempt,
     )
     if run_id:
-        # Zero is a task whose scheduled event Core couldn't read.
+        # Core leaves zero when it couldn't read the scheduled event. The model has no
+        # id for that case, so pass None.
         scheduled_event_id = info._scheduled_event_id or None  # pyright: ignore[reportPrivateUsage]
         return models.Producer(
             kind=models.ProducerKindWorkflowActivity(
@@ -193,13 +175,15 @@ def _timestamp(time: datetime) -> "Timestamp":
 
 
 DEFAULT_READ_WAIT = timedelta(minutes=1)
-"""Default wait after the first page of ``read`` and ``read_pages``."""
+"""How long ``read`` and ``read_pages`` wait for new records after the first page, if
+the caller sets no wait. Without it, a reader at the end of a Stream would poll in a
+busy loop."""
 
 
 def next_read_request(
     request: "ReadRecordsRequest[_BodyT]", response: "ReadRecordsResponse[_BodyT]"
 ) -> "ReadRecordsRequest[_BodyT] | None":
-    # Empty pages don't end a Stream. The default wait avoids busy polling.
+    # An empty page doesn't end a Stream, so the next read starts after the same offset.
     return dataclasses.replace(
         request,
         after_offset=response.records[-1].offset
@@ -225,6 +209,44 @@ def workflow_append_records(request: "AppendRecordsRequest[typing.Any]") -> None
     _Runtime.current().workflow_outbound_interceptor().start_append_records(request)
 
 
+async def workflow_flush_stream(
+    request: "FlushStreamRequest[typing.Any]",
+) -> "FlushStreamResponse":
+    from temporalio.workflow import _Runtime
+
+    outbound = _Runtime.current().workflow_outbound_interceptor()
+    return await outbound.start_flush_stream(request)
+
+
+async def workflow_create_stream(
+    request: "CreateStreamRequest[typing.Any]",
+    output_type: "type[CreateStreamResult[typing.Any]]",
+) -> "CreateStreamResult[typing.Any]":
+    from temporalio.workflow import _Runtime
+
+    outbound = _Runtime.current().workflow_outbound_interceptor()
+    return await outbound.start_create_stream(request, output_type)
+
+
+async def workflow_read_records(
+    request: "ReadRecordsRequest[typing.Any]",
+    output_type: "type[ReadRecordsResponse[typing.Any]]",
+) -> "ReadRecordsResponse[typing.Any]":
+    from temporalio.workflow import _Runtime
+
+    outbound = _Runtime.current().workflow_outbound_interceptor()
+    return await outbound.start_read_records(request, output_type)
+
+
+async def workflow_describe_stream(
+    request: "DescribeStreamRequest[typing.Any]",
+) -> "DescribeStreamResponse":
+    from temporalio.workflow import _Runtime
+
+    outbound = _Runtime.current().workflow_outbound_interceptor()
+    return await outbound.start_describe_stream(request)
+
+
 def client_append_records(
     nexus_client: "temporalio.client.NexusClient[typing.Any]",
     request: "AppendRecordsRequest[typing.Any]",
@@ -233,6 +255,59 @@ def client_append_records(
     rpc_timeout: timedelta | None,
 ) -> None:
     _client_of(nexus_client)._impl.start_append_records(
+        request, rpc_metadata=rpc_metadata, rpc_timeout=rpc_timeout
+    )
+
+
+async def client_flush_stream(
+    nexus_client: "temporalio.client.NexusClient[typing.Any]",
+    request: "FlushStreamRequest[typing.Any]",
+    *,
+    rpc_metadata: collections.abc.Mapping[str, str | bytes] | None,
+    rpc_timeout: timedelta | None,
+) -> "FlushStreamResponse":
+    return await _client_of(nexus_client)._impl.start_flush_stream(
+        request, rpc_metadata=rpc_metadata, rpc_timeout=rpc_timeout
+    )
+
+
+async def client_create_stream(
+    nexus_client: "temporalio.client.NexusClient[typing.Any]",
+    request: "CreateStreamRequest[typing.Any]",
+    output_type: "type[CreateStreamResult[typing.Any]]",
+    *,
+    rpc_metadata: collections.abc.Mapping[str, str | bytes] | None,
+    rpc_timeout: timedelta | None,
+) -> "CreateStreamResult[typing.Any]":
+    from temporalio.client._stream_store import _create_call
+
+    with _create_call():
+        return await _client_of(nexus_client)._impl.start_create_stream(
+            request, output_type, rpc_metadata=rpc_metadata, rpc_timeout=rpc_timeout
+        )
+
+
+async def client_read_records(
+    nexus_client: "temporalio.client.NexusClient[typing.Any]",
+    request: "ReadRecordsRequest[typing.Any]",
+    output_type: "type[ReadRecordsResponse[typing.Any]]",
+    *,
+    rpc_metadata: collections.abc.Mapping[str, str | bytes] | None,
+    rpc_timeout: timedelta | None,
+) -> "ReadRecordsResponse[typing.Any]":
+    return await _client_of(nexus_client)._impl.start_read_records(
+        request, output_type, rpc_metadata=rpc_metadata, rpc_timeout=rpc_timeout
+    )
+
+
+async def client_describe_stream(
+    nexus_client: "temporalio.client.NexusClient[typing.Any]",
+    request: "DescribeStreamRequest[typing.Any]",
+    *,
+    rpc_metadata: collections.abc.Mapping[str, str | bytes] | None,
+    rpc_timeout: timedelta | None,
+) -> "DescribeStreamResponse":
+    return await _client_of(nexus_client)._impl.start_describe_stream(
         request, rpc_metadata=rpc_metadata, rpc_timeout=rpc_timeout
     )
 

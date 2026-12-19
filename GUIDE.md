@@ -938,17 +938,19 @@ async def publish(self, *records: BodyT) -> int: ...
 
 ### Method Implementations
 
-`@nexus.impl` makes a System Nexus resource method call an SDK support function,
-not its operation. The function calls the operation hook of the outbound
-interceptors, and the SDK implements the operation at the end of the chain, so
-the method makes no Nexus call. Only Python generates it.
+`@nexus.impl` makes a System Nexus resource method or function call an SDK
+support function, not its operation. The support function calls the operation
+hook of the outbound interceptors, and the SDK implements the operation at the
+end of the chain, so no Nexus call happens. The poll iterators of a method call
+the support function too. Only Python generates it.
 
 - `targets` is `workflow` or `client`, one per directive, because the client
   function also takes the Nexus client and the RPC options.
 - `python` is the function in the SDK's `_support` module.
 - `sync="true"` makes the method and the hook a plain `def`.
-- `returns` is the WIT type that the method returns, and it must be the
-  operation output. Without it, the method returns `None`.
+- `returns` is the WIT type that a method returns, and it must be the operation
+  output. Without it, the method returns `None`. A function returns its
+  operation output, so it takes no `returns`.
 
 ```wit
 resource %stream {
@@ -960,9 +962,10 @@ resource %stream {
 ```
 
 nexgen refuses it on a method that has a WIT result, binds no operation, or
-shares its operation, on a `@nexus.poll` operation, on a Workflow operation with
-no `@nexus.api-omit`, and with a `returns` that isn't the operation output or is
-generic.
+shares its operation, on a Workflow operation with no `@nexus.api-omit`, and
+with a `returns` that isn't the operation output. A function with it must return
+a resource or have `@nexus.output-transform`, and can't have `@nexus.poll` or an
+operation that a method binds.
 
 ### Edge Cases and Error Conditions
 
@@ -1954,7 +1957,7 @@ below, such as protobuf bindings, function signatures, and conflicting options.
 | `@nexus.add-rpc-compatible-with`        | type alias                                                                                    |
 | `@nexus.close`                          | resource method                                                                               |
 | `@nexus.varargs`                        | resource method                                                                               |
-| `@nexus.impl`                           | resource method                                                                               |
+| `@nexus.impl`                           | resource method, freestanding function                                                        |
 
 <!-- annotation-placements:end -->
 
@@ -2873,11 +2876,12 @@ The method takes the items of that list parameter as positional arguments. See
 
 ### @nexus.impl
 
-**Placement:** Resource method **Syntax:**
+**Placement:** Resource method or freestanding function **Syntax:**
 `@nexus.impl targets="<target>" python="<function>"`, with optional
 `sync="true"` and `returns="<type>"`
 
-The method calls an SDK support function in place of its operation. See
+The method or function calls an SDK support function in place of its operation.
+See
 [Method Implementations](#method-implementations).
 
 ---

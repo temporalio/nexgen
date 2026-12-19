@@ -12,66 +12,11 @@ if typing.TYPE_CHECKING:
     import collections.abc
     import datetime
 
-    from temporalio.client import NexusOperationHandle, StartNexusOperationInput
-
 
 __all__ = [
-    "_start_system_nexus_operation",
     "_SystemNexusClientOutboundInterceptorBase",
     "_SystemNexusClientOutboundInterceptorTerminal",
 ]
-
-
-_InputT = typing.TypeVar("_InputT")
-_OutputT = typing.TypeVar("_OutputT")
-
-
-async def _start_system_nexus_operation(
-    interceptor: _SystemNexusClientOutboundInterceptorBase,
-    input: StartNexusOperationInput[_InputT, _OutputT],
-) -> NexusOperationHandle[_OutputT]:
-    if (
-        input.service == "temporal.api.streamservice.v1.StreamService"
-        and input.operation == "CreateStream"
-    ):
-        return typing.cast(
-            "NexusOperationHandle[_OutputT]",
-            await interceptor.start_create_stream(
-                typing.cast(
-                    "StartNexusOperationInput[models.CreateStreamRequest[typing.Any], models.CreateStreamResult[typing.Any]]",
-                    input,
-                ),
-            ),
-        )
-    if (
-        input.service == "temporal.api.streamservice.v1.StreamService"
-        and input.operation == "ReadRecords"
-    ):
-        return typing.cast(
-            "NexusOperationHandle[_OutputT]",
-            await interceptor.start_read_records(
-                typing.cast(
-                    "StartNexusOperationInput[models.ReadRecordsRequest[typing.Any], models.ReadRecordsResponse[typing.Any]]",
-                    input,
-                ),
-            ),
-        )
-    if (
-        input.service == "temporal.api.streamservice.v1.StreamService"
-        and input.operation == "DescribeStream"
-    ):
-        return typing.cast(
-            "NexusOperationHandle[_OutputT]",
-            await interceptor.start_describe_stream(
-                typing.cast(
-                    "StartNexusOperationInput[models.DescribeStreamRequest[typing.Any], models.DescribeStreamResponse]",
-                    input,
-                ),
-            ),
-        )
-    raise ValueError(
-        f"unsupported System Nexus operation: {input.service}/{input.operation}"
-    )
 
 
 class _SystemNexusClientOutboundInterceptorBase(abc.ABC):
@@ -82,13 +27,16 @@ class _SystemNexusClientOutboundInterceptorBase(abc.ABC):
 
     async def start_create_stream(
         self,
-        input: StartNexusOperationInput[
-            models.CreateStreamRequest[typing.Any],
-            models.CreateStreamResult[typing.Any],
-        ],
-    ) -> NexusOperationHandle[models.CreateStreamResult[typing.Any]]:
+        request: models.CreateStreamRequest[typing.Any],
+        output_type: type[models.CreateStreamResult[typing.Any]] | None = None,
+        *,
+        rpc_metadata: collections.abc.Mapping[str, str | bytes] | None,
+        rpc_timeout: datetime.timedelta | None,
+    ) -> models.CreateStreamResult[typing.Any]:
         """Intercept the CreateStream operation."""
-        return await self._next_system_nexus_interceptor().start_create_stream(input)
+        return await self._next_system_nexus_interceptor().start_create_stream(
+            request, output_type, rpc_metadata=rpc_metadata, rpc_timeout=rpc_timeout
+        )
 
     def start_append_records(
         self,
@@ -102,43 +50,54 @@ class _SystemNexusClientOutboundInterceptorBase(abc.ABC):
             request, rpc_metadata=rpc_metadata, rpc_timeout=rpc_timeout
         )
 
+    async def start_flush_stream(
+        self,
+        request: models.FlushStreamRequest[typing.Any],
+        *,
+        rpc_metadata: collections.abc.Mapping[str, str | bytes] | None,
+        rpc_timeout: datetime.timedelta | None,
+    ) -> models.FlushStreamResponse:
+        """Intercept the FlushStream operation."""
+        return await self._next_system_nexus_interceptor().start_flush_stream(
+            request, rpc_metadata=rpc_metadata, rpc_timeout=rpc_timeout
+        )
+
     async def start_read_records(
         self,
-        input: StartNexusOperationInput[
-            models.ReadRecordsRequest[typing.Any],
-            models.ReadRecordsResponse[typing.Any],
-        ],
-    ) -> NexusOperationHandle[models.ReadRecordsResponse[typing.Any]]:
+        request: models.ReadRecordsRequest[typing.Any],
+        output_type: type[models.ReadRecordsResponse[typing.Any]] | None = None,
+        *,
+        rpc_metadata: collections.abc.Mapping[str, str | bytes] | None,
+        rpc_timeout: datetime.timedelta | None,
+    ) -> models.ReadRecordsResponse[typing.Any]:
         """Intercept the ReadRecords operation."""
-        return await self._next_system_nexus_interceptor().start_read_records(input)
+        return await self._next_system_nexus_interceptor().start_read_records(
+            request, output_type, rpc_metadata=rpc_metadata, rpc_timeout=rpc_timeout
+        )
 
     async def start_describe_stream(
         self,
-        input: StartNexusOperationInput[
-            models.DescribeStreamRequest[typing.Any], models.DescribeStreamResponse
-        ],
-    ) -> NexusOperationHandle[models.DescribeStreamResponse]:
+        request: models.DescribeStreamRequest[typing.Any],
+        *,
+        rpc_metadata: collections.abc.Mapping[str, str | bytes] | None,
+        rpc_timeout: datetime.timedelta | None,
+    ) -> models.DescribeStreamResponse:
         """Intercept the DescribeStream operation."""
-        return await self._next_system_nexus_interceptor().start_describe_stream(input)
+        return await self._next_system_nexus_interceptor().start_describe_stream(
+            request, rpc_metadata=rpc_metadata, rpc_timeout=rpc_timeout
+        )
 
 
 class _SystemNexusClientOutboundInterceptorTerminal(abc.ABC):
     @abc.abstractmethod
-    async def _start_system_nexus_operation(
-        self,
-        input: StartNexusOperationInput[_InputT, _OutputT],
-    ) -> NexusOperationHandle[_OutputT]:
-        """Start directly, without entering generic Nexus interception."""
-        ...
-
     async def start_create_stream(
         self,
-        input: StartNexusOperationInput[
-            models.CreateStreamRequest[typing.Any],
-            models.CreateStreamResult[typing.Any],
-        ],
-    ) -> NexusOperationHandle[models.CreateStreamResult[typing.Any]]:
-        return await self._start_system_nexus_operation(input)
+        request: models.CreateStreamRequest[typing.Any],
+        output_type: type[models.CreateStreamResult[typing.Any]] | None = None,
+        *,
+        rpc_metadata: collections.abc.Mapping[str, str | bytes] | None,
+        rpc_timeout: datetime.timedelta | None,
+    ) -> models.CreateStreamResult[typing.Any]: ...
 
     @abc.abstractmethod
     def start_append_records(
@@ -149,19 +108,30 @@ class _SystemNexusClientOutboundInterceptorTerminal(abc.ABC):
         rpc_timeout: datetime.timedelta | None,
     ) -> None: ...
 
+    @abc.abstractmethod
+    async def start_flush_stream(
+        self,
+        request: models.FlushStreamRequest[typing.Any],
+        *,
+        rpc_metadata: collections.abc.Mapping[str, str | bytes] | None,
+        rpc_timeout: datetime.timedelta | None,
+    ) -> models.FlushStreamResponse: ...
+
+    @abc.abstractmethod
     async def start_read_records(
         self,
-        input: StartNexusOperationInput[
-            models.ReadRecordsRequest[typing.Any],
-            models.ReadRecordsResponse[typing.Any],
-        ],
-    ) -> NexusOperationHandle[models.ReadRecordsResponse[typing.Any]]:
-        return await self._start_system_nexus_operation(input)
+        request: models.ReadRecordsRequest[typing.Any],
+        output_type: type[models.ReadRecordsResponse[typing.Any]] | None = None,
+        *,
+        rpc_metadata: collections.abc.Mapping[str, str | bytes] | None,
+        rpc_timeout: datetime.timedelta | None,
+    ) -> models.ReadRecordsResponse[typing.Any]: ...
 
+    @abc.abstractmethod
     async def start_describe_stream(
         self,
-        input: StartNexusOperationInput[
-            models.DescribeStreamRequest[typing.Any], models.DescribeStreamResponse
-        ],
-    ) -> NexusOperationHandle[models.DescribeStreamResponse]:
-        return await self._start_system_nexus_operation(input)
+        request: models.DescribeStreamRequest[typing.Any],
+        *,
+        rpc_metadata: collections.abc.Mapping[str, str | bytes] | None,
+        rpc_timeout: datetime.timedelta | None,
+    ) -> models.DescribeStreamResponse: ...

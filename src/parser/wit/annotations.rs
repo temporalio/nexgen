@@ -472,7 +472,7 @@ const CATALOG: &[Annotation] = {
         },
         Annotation {
             name: "impl",
-            sites: &[Method],
+            sites: &[Method, Function],
             keys: &["targets", "sync", "returns"],
             language_keys: &[""],
             repeatable: true,
@@ -480,7 +480,7 @@ const CATALOG: &[Annotation] = {
             languages: Some(&[Language::Python]),
             system_nexus: true,
             // A target has one support function.
-            conflicts: &[Conflict::new("impl", &[Method], SameTarget)],
+            conflicts: &[Conflict::new("impl", &[Method, Function], SameTarget)],
         },
     ]
 };

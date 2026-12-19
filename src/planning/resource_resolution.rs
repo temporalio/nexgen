@@ -261,7 +261,23 @@ fn check_impl_operation_callers(
             }
         }
     }
-    for (operation_name, callers) in callers {
+    for (operation_name, callers) in &callers {
+        let implemented_function = service.operation(operation_name).is_some_and(|operation| {
+            operation
+                .implementations
+                .iter()
+                .any(|implementation| !implementation.function.is_empty())
+        });
+        if let (true, Some((resource, method))) = (implemented_function, callers.first()) {
+            return Err(Error::InvalidResourceMethod {
+                service: service.name.clone(),
+                resource: resource.name.to_upper_camel_case(),
+                method: method.name.to_string(),
+                reason: format!(
+                    "binds operation `{operation_name}`, whose function has `@nexus.impl`"
+                ),
+            });
+        }
         let Some((resource, method)) = callers
             .iter()
             .find(|(_, method)| !method.implementations.is_empty())
@@ -496,7 +512,6 @@ fn resolve_resource_method(
                 request_plan,
             },
             implementations: resolve_method_implementations(
-                spec,
                 service,
                 resource,
                 method,
@@ -563,8 +578,7 @@ fn resolve_resource_method(
         }
         ResolvedResourceMethodBinding::Stub => None,
     };
-    let implementations =
-        resolve_method_implementations(spec, service, resource, method, operation)?;
+    let implementations = resolve_method_implementations(service, resource, method, operation)?;
     let (params, sourced_params) = match &binding {
         ResolvedResourceMethodBinding::Operation { request_plan, .. } => (
             bytes_bound_params(spec, &method.params, request_plan),
@@ -587,7 +601,6 @@ fn resolve_resource_method(
 
 /// Returns the implementations that give a function in the selected language.
 fn resolve_method_implementations(
-    spec: &ApiSpec<SelectedFamily>,
     service: &ServiceSpec<SelectedFamily>,
     resource: &ResourceSpec<SelectedFamily>,
     method: &ResourceMethodSpec<SelectedFamily>,
@@ -627,13 +640,7 @@ fn resolve_method_implementations(
     };
     let output = wit_record_name(operation.output_type());
     if method.result.is_some() {
-        let generic = operation
-            .output_type()
-            .is_some_and(|output| !spec.type_parameters_through_protos(output).is_empty());
         return Err(refuse(match output {
-            _ if generic => "has `@nexus.impl`, so remove its WIT result. A generic type \
-                             can't be its `returns`"
-                .to_string(),
             Some(output) => format!(
                 "has `@nexus.impl`, so remove its WIT result and give the type with \
                  `returns=\"{output}\"`"
@@ -661,27 +668,6 @@ fn resolve_method_implementations(
                 operation.name
             )));
         }
-        // The method has no `output_type` parameter, so a hook couldn't decode the body.
-        if !spec
-            .type_parameters_through_protos(&returns.result_type)
-            .is_empty()
-        {
-            return Err(refuse(
-                "has `@nexus.impl` with a generic type in `returns`, which the hook can't \
-                 decode. Leave `returns` out"
-                    .to_string(),
-            ));
-        }
-    }
-    if operation
-        .poll
-        .as_ref()
-        .is_some_and(|poll| !poll.next.is_empty())
-    {
-        return Err(refuse(format!(
-            "has `@nexus.impl`, but the iterators of its operation `{}` call the operation too",
-            operation.name
-        )));
     }
     let workflow = implementations
         .iter()

@@ -273,6 +273,13 @@ pub enum Error {
         reason: String,
     },
 
+    #[error("service `{service}` operation `{operation}` is invalid: {reason}")]
+    InvalidOperation {
+        service: String,
+        operation: String,
+        reason: String,
+    },
+
     #[error("resource method `{service}.{resource}.{method}` is invalid: {reason}")]
     InvalidResourceMethod {
         service: String,

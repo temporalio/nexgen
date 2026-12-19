@@ -12,6 +12,8 @@ from .models import (
     CreateStreamResult,
     DescribeStreamRequest,
     DescribeStreamResponse,
+    FlushStreamRequest,
+    FlushStreamResponse,
     ReadRecordsRequest,
     ReadRecordsResponse,
 )
@@ -33,6 +35,11 @@ class StreamService:
         AppendRecordsRequest[typing.Any],
         AppendRecordsResponse,
     ] = Operation(name="AppendRecords")
+
+    flush_stream: Operation[
+        FlushStreamRequest[typing.Any],
+        FlushStreamResponse,
+    ] = Operation(name="FlushStream")
 
     read_records: Operation[
         ReadRecordsRequest[typing.Any],

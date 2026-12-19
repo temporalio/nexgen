@@ -8,72 +8,11 @@ import typing
 
 from .. import models
 
-if typing.TYPE_CHECKING:
-    import temporalio.workflow
-    from temporalio.worker._interceptor import StartNexusOperationInput
-
 
 __all__ = [
-    "_start_system_nexus_operation",
     "_SystemNexusWorkflowOutboundInterceptorBase",
     "_SystemNexusWorkflowOutboundInterceptorTerminal",
 ]
-
-
-_InputT = typing.TypeVar("_InputT")
-_OutputT = typing.TypeVar("_OutputT")
-
-
-async def _start_system_nexus_operation(
-    interceptor: _SystemNexusWorkflowOutboundInterceptorBase,
-    input: StartNexusOperationInput[_InputT, _OutputT],
-) -> temporalio.workflow.NexusOperationHandle[_OutputT]:
-    if (
-        input.service == "temporal.api.streamservice.v1.StreamService"
-        and input.operation_name == "CreateStream"
-    ):
-        typed_input = typing.cast(
-            "StartNexusOperationInput[models.CreateStreamRequest[typing.Any], models.CreateStreamResult[typing.Any]]",
-            input,
-        )
-        # The dispatch check above establishes that this operation's response type is _OutputT.
-        return typing.cast(
-            "temporalio.workflow.NexusOperationHandle[_OutputT]",
-            await interceptor.start_create_stream(
-                typed_input.input, typed_input.output_type
-            ),
-        )
-    if (
-        input.service == "temporal.api.streamservice.v1.StreamService"
-        and input.operation_name == "ReadRecords"
-    ):
-        typed_input = typing.cast(
-            "StartNexusOperationInput[models.ReadRecordsRequest[typing.Any], models.ReadRecordsResponse[typing.Any]]",
-            input,
-        )
-        # The dispatch check above establishes that this operation's response type is _OutputT.
-        return typing.cast(
-            "temporalio.workflow.NexusOperationHandle[_OutputT]",
-            await interceptor.start_read_records(
-                typed_input.input, typed_input.output_type
-            ),
-        )
-    if (
-        input.service == "temporal.api.streamservice.v1.StreamService"
-        and input.operation_name == "DescribeStream"
-    ):
-        typed_input = typing.cast(
-            "StartNexusOperationInput[models.DescribeStreamRequest[typing.Any], models.DescribeStreamResponse]",
-            input,
-        )
-        # The dispatch check above establishes that this operation's response type is _OutputT.
-        return typing.cast(
-            "temporalio.workflow.NexusOperationHandle[_OutputT]",
-            await interceptor.start_describe_stream(typed_input.input),
-        )
-    raise ValueError(
-        f"unsupported System Nexus operation: {input.service}/{input.operation_name}"
-    )
 
 
 class _SystemNexusWorkflowOutboundInterceptorBase(abc.ABC):
@@ -86,9 +25,7 @@ class _SystemNexusWorkflowOutboundInterceptorBase(abc.ABC):
         self,
         request: models.CreateStreamRequest[typing.Any],
         output_type: type[models.CreateStreamResult[typing.Any]] | None = None,
-    ) -> temporalio.workflow.NexusOperationHandle[
-        models.CreateStreamResult[typing.Any]
-    ]:
+    ) -> models.CreateStreamResult[typing.Any]:
         """Intercept the CreateStream operation."""
         return await self._next_system_nexus_interceptor().start_create_stream(
             request, output_type
@@ -101,21 +38,27 @@ class _SystemNexusWorkflowOutboundInterceptorBase(abc.ABC):
         """Intercept the AppendRecords operation."""
         return self._next_system_nexus_interceptor().start_append_records(request)
 
+    async def start_flush_stream(
+        self,
+        request: models.FlushStreamRequest[typing.Any],
+    ) -> models.FlushStreamResponse:
+        """Intercept the FlushStream operation."""
+        return await self._next_system_nexus_interceptor().start_flush_stream(request)
+
     async def start_read_records(
         self,
         request: models.ReadRecordsRequest[typing.Any],
         output_type: type[models.ReadRecordsResponse[typing.Any]] | None = None,
-    ) -> temporalio.workflow.NexusOperationHandle[
-        models.ReadRecordsResponse[typing.Any]
-    ]:
+    ) -> models.ReadRecordsResponse[typing.Any]:
         """Intercept the ReadRecords operation."""
         return await self._next_system_nexus_interceptor().start_read_records(
             request, output_type
         )
 
     async def start_describe_stream(
-        self, request: models.DescribeStreamRequest[typing.Any]
-    ) -> temporalio.workflow.NexusOperationHandle[models.DescribeStreamResponse]:
+        self,
+        request: models.DescribeStreamRequest[typing.Any],
+    ) -> models.DescribeStreamResponse:
         """Intercept the DescribeStream operation."""
         return await self._next_system_nexus_interceptor().start_describe_stream(
             request
@@ -124,42 +67,11 @@ class _SystemNexusWorkflowOutboundInterceptorBase(abc.ABC):
 
 class _SystemNexusWorkflowOutboundInterceptorTerminal(abc.ABC):
     @abc.abstractmethod
-    async def _schedule_system_nexus_operation(
-        self,
-        input: StartNexusOperationInput[_InputT, _OutputT],
-    ) -> temporalio.workflow.NexusOperationHandle[_OutputT]: ...
-
     async def start_create_stream(
         self,
         request: models.CreateStreamRequest[typing.Any],
         output_type: type[models.CreateStreamResult[typing.Any]] | None = None,
-    ) -> temporalio.workflow.NexusOperationHandle[
-        models.CreateStreamResult[typing.Any]
-    ]:
-        from temporalio.worker._interceptor import StartNexusOperationInput
-        from temporalio.nexus.system import TEMPORAL_SYSTEM_ENDPOINT
-        from temporalio.workflow import NexusOperationCancellationType
-
-        return await self._schedule_system_nexus_operation(
-            StartNexusOperationInput(
-                endpoint=TEMPORAL_SYSTEM_ENDPOINT,
-                service="temporal.api.streamservice.v1.StreamService",
-                operation="CreateStream",
-                input=request,
-                output_type=typing.cast(
-                    "type[models.CreateStreamResult[typing.Any]]",
-                    models.CreateStreamResult,
-                )
-                if output_type is None
-                else output_type,
-                schedule_to_close_timeout=None,
-                schedule_to_start_timeout=None,
-                start_to_close_timeout=None,
-                cancellation_type=NexusOperationCancellationType.WAIT_COMPLETED,
-                headers=None,
-                summary=None,
-            )
-        )
+    ) -> models.CreateStreamResult[typing.Any]: ...
 
     @abc.abstractmethod
     def start_append_records(
@@ -167,57 +79,21 @@ class _SystemNexusWorkflowOutboundInterceptorTerminal(abc.ABC):
         request: models.AppendRecordsRequest[typing.Any],
     ) -> None: ...
 
+    @abc.abstractmethod
+    async def start_flush_stream(
+        self,
+        request: models.FlushStreamRequest[typing.Any],
+    ) -> models.FlushStreamResponse: ...
+
+    @abc.abstractmethod
     async def start_read_records(
         self,
         request: models.ReadRecordsRequest[typing.Any],
         output_type: type[models.ReadRecordsResponse[typing.Any]] | None = None,
-    ) -> temporalio.workflow.NexusOperationHandle[
-        models.ReadRecordsResponse[typing.Any]
-    ]:
-        from temporalio.worker._interceptor import StartNexusOperationInput
-        from temporalio.nexus.system import TEMPORAL_SYSTEM_ENDPOINT
-        from temporalio.workflow import NexusOperationCancellationType
+    ) -> models.ReadRecordsResponse[typing.Any]: ...
 
-        return await self._schedule_system_nexus_operation(
-            StartNexusOperationInput(
-                endpoint=TEMPORAL_SYSTEM_ENDPOINT,
-                service="temporal.api.streamservice.v1.StreamService",
-                operation="ReadRecords",
-                input=request,
-                output_type=typing.cast(
-                    "type[models.ReadRecordsResponse[typing.Any]]",
-                    models.ReadRecordsResponse,
-                )
-                if output_type is None
-                else output_type,
-                schedule_to_close_timeout=None,
-                schedule_to_start_timeout=None,
-                start_to_close_timeout=None,
-                cancellation_type=NexusOperationCancellationType.WAIT_COMPLETED,
-                headers=None,
-                summary=None,
-            )
-        )
-
+    @abc.abstractmethod
     async def start_describe_stream(
-        self, request: models.DescribeStreamRequest[typing.Any]
-    ) -> temporalio.workflow.NexusOperationHandle[models.DescribeStreamResponse]:
-        from temporalio.worker._interceptor import StartNexusOperationInput
-        from temporalio.nexus.system import TEMPORAL_SYSTEM_ENDPOINT
-        from temporalio.workflow import NexusOperationCancellationType
-
-        return await self._schedule_system_nexus_operation(
-            StartNexusOperationInput(
-                endpoint=TEMPORAL_SYSTEM_ENDPOINT,
-                service="temporal.api.streamservice.v1.StreamService",
-                operation="DescribeStream",
-                input=request,
-                output_type=models.DescribeStreamResponse,
-                schedule_to_close_timeout=None,
-                schedule_to_start_timeout=None,
-                start_to_close_timeout=None,
-                cancellation_type=NexusOperationCancellationType.WAIT_COMPLETED,
-                headers=None,
-                summary=None,
-            )
-        )
+        self,
+        request: models.DescribeStreamRequest[typing.Any],
+    ) -> models.DescribeStreamResponse: ...

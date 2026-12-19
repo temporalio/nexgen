@@ -82,7 +82,7 @@ mainline:
 | SDK        | Upstream dependency                                                                                                                                                                           | Required capabilities                                                                    |
 | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
 | Go         | [#2914](https://github.com/temporalio/sdk-go/pull/2914)                                                                                                                                       | Destination storage routing                                                              |
-| Python     | [#2129](https://github.com/temporalio/sdk-python/pull/2129), atop [#2128](https://github.com/temporalio/sdk-python/pull/2128)                                                                 | Stream models, client and workflow generation, stream runtime, typed client interception |
+| Python     | [#2278](https://github.com/temporalio/sdk-python/pull/2278), atop [#2277](https://github.com/temporalio/sdk-python/pull/2277)                                                                 | Stream models, client and workflow generation, stream runtime, typed client interception |
 | TypeScript | [#2720](https://github.com/temporalio/sdk-typescript/pull/2720)                                                                                                                               | Destination storage routing                                                              |
 | .NET       | [#1060](https://github.com/temporalio/sdk-dotnet/pull/1060), atop [#1056](https://github.com/temporalio/sdk-dotnet/pull/1056) and [#1048](https://github.com/temporalio/sdk-dotnet/pull/1048) | Optional notification context, destination storage routing, interceptor dispatch         |
 
@@ -122,8 +122,8 @@ reports remain in the SDK's `temporal-sdk/build/` and
 
 Python selects `tests/nexus/test_temporal_system_nexus.py`,
 `tests/nexus/test_streams.py`, `tests/nexus/test_streams_with_worker.py`,
-`tests/worker/test_workflow_streams.py`, `tests/testing/test_stream_store.py`,
-and `tests/contrib/streams/`.
+`tests/worker/test_workflow_streams.py`, and
+`tests/testing/test_stream_store.py`.
 
 .NET selects `NotificationTests`, `CompletionCallbackTests`,
 `NexusHandlerCallbackTests`, and `SystemNexusTests` in `tests/Temporalio.Tests`,
