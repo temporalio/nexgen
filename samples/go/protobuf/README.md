@@ -52,13 +52,13 @@ default, the Nexus service name is the full protobuf service name (for example,
 and set `(nexusannotations.v1.service).name` or
 `(nexusannotations.v1.operation).name` to override the corresponding wire name.
 For a worker registered under a short service name, set the service option to
-that exact name. The earlier `nexus.v1` annotations also work.
+that exact name.
 
 ## Generate a subset of services and operations
 
 Use the
 [Nexus protobuf annotations](https://github.com/nexus-rpc/nexus-proto-annotations)
-to tag services and RPCs. With Buf, add `buf.build/nexus-rpc/nexusannotations`
+to tag services and RPCs. With Buf, add `buf.build/temporalio/nexus-annotations`
 to the contract's `buf.yaml` dependencies and run `buf dep update` to resolve
 the import.
 
@@ -106,3 +106,32 @@ nexgen generates all declared services and RPCs as before.
 
 With `protoc`, pass each filter as its own `--nexgen_opt`, for example
 `--nexgen_opt=include-operation-tags=read`. Repeat the option for more tags.
+
+## Check published Nexus names with Buf
+
+From the nexgen repository root, install the check plugin with
+`cargo install --path . --locked --bin buf-plugin-nexgen`. In the repository
+that owns the contract, add the plugin and its rule to `buf.yaml`. This preview
+uses binary protobuf for the plugin exchange, as requested by `buf breaking` in
+Buf 1.76.0.
+
+```yaml
+version: v2
+breaking:
+  use:
+    - NEXUS_OPERATION_NAME_NO_DELETE
+plugins:
+  - plugin: buf-plugin-nexgen
+```
+
+Run `buf breaking --against <published-input>` on the files defining the Nexus
+contract. The rule checks for removed service and operation name pairs among
+their unary RPCs. It uses the generator's defaults and name overrides. An RPC
+rename passes this rule when it preserves the published Nexus name. Buf's `FILE`
+rules can still flag the rename as a protobuf API change. Choose the files to
+check in Buf's input or with `--path`.
+
+For a local Wasm check, build with
+`cargo build --locked --target wasm32-wasip1 --bin buf-plugin-nexgen` using a
+Rust toolchain with that target installed. Point `plugins` in `buf.yaml` at the
+resulting `buf-plugin-nexgen.wasm` file.

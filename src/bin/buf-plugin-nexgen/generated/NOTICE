@@ -1,0 +1,17 @@
+The generated protobuf bindings and descriptor set in this directory are
+derived from the following Apache-2.0 schemas:
+
+Bufplugin, Copyright 2024-2026 Buf Technologies, Inc.
+https://github.com/bufbuild/bufplugin/commit/30a1a690760135168833b86885cebc29e83717ae
+
+PluginRPC, Copyright 2024 Buf Technologies, Inc.
+https://github.com/pluginrpc/pluginrpc/commit/d94ccf9791b897570f7f3142b51b40f6ea7d4471
+
+The descriptor set also includes imported schemas from Buf Protovalidate
+(Copyright 2023-2025 Buf Technologies, Inc., Apache-2.0) and Protocol Buffers
+(Copyright 2008 Google Inc., BSD-3-Clause; see LICENSE-PROTOBUF).
+
+Use `python3 src/bin/buf-plugin-nexgen/generated/regenerate.py` from the
+nexgen checkout to regenerate these artifacts. The script pins the exact
+Buf Schema Registry commits and Prost version, and selects the schema types
+used by the checker.
