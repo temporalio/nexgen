@@ -2901,20 +2901,25 @@ impl<'a> ApiPlanner<'a> {
                     .map(|parameter| parameter.full_name.clone()),
             )
             .collect::<BTreeSet<_>>();
+        let generated_targets = crate::nexgen_config::current().targets;
+        if operation.varargs.is_some()
+            && !generated_targets.is_empty()
+            && unpacked_input_name.is_none()
+        {
+            return Err(invalid_operation_varargs(
+                operation,
+                "variadic operation arguments require an unpacked request model".to_string(),
+            ));
+        }
+        let build_unpacked = |name, target| {
+            self.build_unpacked_input(name, target, &operation_parameters, operation)
+        };
         let unpacked_input = unpacked_input_name
-            .map(|name| {
-                self.build_unpacked_input(name, GenerationTarget::Workflow, &operation_parameters)
-            })
+            .map(|name| build_unpacked(name, GenerationTarget::Workflow))
             .transpose()?;
         let client_unpacked_input = unpacked_input_name
-            .filter(|_| {
-                crate::nexgen_config::current()
-                    .targets
-                    .contains(&GenerationTarget::Client)
-            })
-            .map(|name| {
-                self.build_unpacked_input(name, GenerationTarget::Client, &operation_parameters)
-            })
+            .filter(|_| generated_targets.contains(&GenerationTarget::Client))
+            .map(|name| build_unpacked(name, GenerationTarget::Client))
             .transpose()?;
         let output_type_parameters = unpacked_input
             .iter()
@@ -2936,7 +2941,6 @@ impl<'a> ApiPlanner<'a> {
             _ => output_ref.clone(),
         };
         // The poll pass checks the items only for the targets that this run generates.
-        let generated_targets = crate::nexgen_config::current().targets;
         let poll_items = operation
             .poll
             .as_ref()
@@ -3075,18 +3079,38 @@ impl<'a> ApiPlanner<'a> {
         input_full_name: &str,
         target: GenerationTarget,
         operation_parameters: &BTreeSet<String>,
+        operation: &OperationSpec<PlannedFamily>,
     ) -> Result<RenderedUnpackedInput> {
         let model = self
             .models
             .get(input_full_name)
             .expect("input model should be rendered before building unpacked input");
         let planned_model = planned_record(self.api_plan, input_full_name);
+        let varargs = operation
+            .varargs
+            .as_deref()
+            .filter(|_| crate::nexgen_config::current().targets.contains(&target));
+        if let Some(name) = varargs
+            && planned_model.functions().any(|(_, function)| {
+                function.args_field == name
+                    || (function.primary
+                        && matches!(function.args, FunctionArgsSpec::Varargs { .. }))
+            })
+        {
+            return Err(invalid_operation_varargs(
+                operation,
+                format!(
+                    "cannot expose `{name}` as variadic alongside callable arguments that use that field or already take variadic arguments"
+                ),
+            ));
+        }
 
         let mut parameters = Vec::new();
+        let mut variadic_parameter = None;
         let mut request_fields = Vec::new();
         let mut flattened_messages = Vec::new();
         let mut parameter_sources = BTreeMap::<String, String>::new();
-        for ((_field_name, planned_field), rendered_field) in planned_model
+        for ((field_name, planned_field), rendered_field) in planned_model
             .fields
             .iter()
             .filter(|(_, field)| !field.origin.as_ref().is_some_and(FieldPolicy::is_omitted))
@@ -3141,6 +3165,46 @@ impl<'a> ApiPlanner<'a> {
                 &rendered_field.attr_name,
                 &model.name,
             )?;
+            if varargs == Some(field_name.as_str()) {
+                let PlannedType::List(item) = &planned_field.field_type else {
+                    return Err(invalid_operation_varargs(
+                        operation,
+                        format!("`{field_name}` must be a list in the request model"),
+                    ));
+                };
+                let attr = &rendered_field.attr_name;
+                if planned_model.functions().any(|(_, function)| {
+                    function.primary
+                        && matches!(&function.args, FunctionArgsSpec::Fixed(parameters)
+                        if parameters.iter().any(|arg| python_field_name(&arg.name) == *attr))
+                }) {
+                    return Err(invalid_operation_varargs(
+                        operation,
+                        format!("`{attr}` conflicts with a positional callable argument"),
+                    ));
+                }
+                let (annotation, value_expr) = match self.flattened_list_expr(item, attr) {
+                    Some(wrap) => (self.python_resource_item_annotation(item), wrap),
+                    None => (
+                        rendered_field.wire_value_type.annotation.clone(),
+                        format!("list({attr})"),
+                    ),
+                };
+                variadic_parameter = Some(RenderedVariadicParameter {
+                    name: attr.clone(),
+                    annotation,
+                    doc: planned_field
+                        .doc
+                        .as_ref()
+                        .and_then(|doc| doc.value())
+                        .map(str::to_string),
+                });
+                request_fields.push(RenderedUnpackedRequestField {
+                    attr_name: attr.clone(),
+                    value_expr,
+                });
+                continue;
+            }
             if let PlannedType::List(item) = &planned_field.field_type
                 && let Some(wrap) = self.flattened_list_expr(item, &rendered_field.attr_name)
             {
@@ -3203,8 +3267,17 @@ impl<'a> ApiPlanner<'a> {
             });
         }
 
+        if let Some(name) = varargs
+            && variadic_parameter.is_none()
+        {
+            return Err(invalid_operation_varargs(
+                operation,
+                format!("`{name}` must be an exposed request field to take variadic arguments"),
+            ));
+        }
         Ok(RenderedUnpackedInput {
             model_name: model.name.clone(),
+            varargs: variadic_parameter,
             parameters,
             request_fields,
             flattened_messages,
@@ -4645,10 +4718,41 @@ pub(in crate::generator) enum PythonFieldDefaultKind {
 #[derive(Debug)]
 struct RenderedUnpackedInput {
     model_name: String,
+    varargs: Option<RenderedVariadicParameter>,
     parameters: Vec<RenderedUnpackedInputField>,
     request_fields: Vec<RenderedUnpackedRequestField>,
     flattened_messages: Vec<RenderedFlattenedMessage>,
     functions: Vec<RenderedFunctionField>,
+}
+
+#[derive(Debug)]
+struct RenderedVariadicParameter {
+    name: String,
+    annotation: String,
+    doc: Option<String>,
+}
+
+impl RenderedUnpackedInput {
+    /// Render the variadic parameter or the bare keyword-only separator.
+    fn render_keyword_separator(&self, output: &mut String, indent: &str, bare: bool) -> bool {
+        if let Some(param) = &self.varargs {
+            output.push_str(&format!("{indent}*{}: {},\n", param.name, param.annotation));
+            true
+        } else if bare {
+            output.push_str(&format!("{indent}*,\n"));
+            true
+        } else {
+            false
+        }
+    }
+}
+
+fn invalid_operation_varargs(operation: &OperationSpec<PlannedFamily>, reason: String) -> Error {
+    Error::UnsupportedFeature {
+        language: Language::Python,
+        context: format!("operation `{}`", operation.name),
+        reason,
+    }
 }
 
 #[derive(Debug)]
@@ -7317,7 +7421,7 @@ fn render_endpoint_service_object_unpacked_method(
     output.push_str(&operation.attr_name);
     output.push_str("(\n");
     output.push_str("        self,\n");
-    output.push_str("        *,\n");
+    let keyword_only = unpacked_input.render_keyword_separator(output, "        ", true);
     for field in &unpacked_input.parameters {
         output.push_str("        ");
         output.push_str(&field.attr_name);
@@ -7332,7 +7436,7 @@ fn render_endpoint_service_object_unpacked_method(
         output,
         "        ",
         &operation.runtime_type_arguments,
-        true,
+        keyword_only,
         "None",
     );
     output.push_str("    ) -> ");
@@ -9702,16 +9806,16 @@ fn render_function_unpacked_overload(
 
     let keyword_marker =
         !primary_case.is_some_and(|function_case| !function_case.positional_args.is_empty());
-    if keyword_marker {
-        start_line(output, target, "    *,\n");
-    }
-    let keyword_only = keyword_marker
-        || primary_case.is_some_and(|function_case| {
-            function_case
-                .positional_args
-                .iter()
-                .any(|positional_arg| positional_arg.variadic)
-        });
+    let keyword_only = unpacked_input.render_keyword_separator(
+        output,
+        &format!("{}    ", target_indent(target)),
+        keyword_marker,
+    ) || primary_case.is_some_and(|function_case| {
+        function_case
+            .positional_args
+            .iter()
+            .any(|positional_arg| positional_arg.variadic)
+    });
 
     for field in &unpacked_input.parameters {
         if primary_function.is_some_and(|function| function.callable_field_name == field.attr_name)
@@ -10446,10 +10550,13 @@ fn render_poll_function_params(output: &mut String, operation: &RenderedOperatio
     let target = GenerationTarget::Client;
     let body_indent = target_body_indent(target);
     let unpacked_input = operation.target_unpacked_input(target);
+    let mut keyword_only = false;
     if let Some(unpacked_input) = unpacked_input {
-        if !unpacked_input.parameters.is_empty() {
-            start_line(output, target, "    *,\n");
-        }
+        keyword_only = unpacked_input.render_keyword_separator(
+            output,
+            "        ",
+            !unpacked_input.parameters.is_empty(),
+        );
         for field in &unpacked_input.parameters {
             start_line(output, target, "    ");
             output.push_str(&field.attr_name);
@@ -10469,7 +10576,7 @@ fn render_poll_function_params(output: &mut String, operation: &RenderedOperatio
         output,
         "        ",
         &operation.runtime_type_arguments,
-        unpacked_input.is_some_and(|input| !input.parameters.is_empty()),
+        keyword_only,
         "None",
     );
     render_rpc_option_parameters(output, "        ", keyword_only);
@@ -11206,6 +11313,11 @@ fn unpacked_operation_doc_args(
     primary_function: Option<&RenderedFunctionField>,
 ) -> Vec<(String, String)> {
     let mut args = Vec::<(String, String)>::new();
+    if let Some(param) = &unpacked_input.varargs
+        && let Some(doc) = &param.doc
+    {
+        args.push((format!("*{}", param.name), doc.clone()));
+    }
     for field in &unpacked_input.parameters {
         if let Some(function) = primary_function
             && field.attr_name == function.callable_field_name
@@ -11563,9 +11675,11 @@ fn render_unpacked_operation_signature(
         );
     }
     render_public_operation_signature_start(output, target, service, operation);
-    if !unpacked_input.parameters.is_empty() {
-        start_line(output, target, "    *,\n");
-    }
+    let keyword_only = unpacked_input.render_keyword_separator(
+        output,
+        &format!("{}    ", target_indent(target)),
+        !unpacked_input.parameters.is_empty(),
+    );
     for field in &unpacked_input.parameters {
         start_line(output, target, "    ");
         output.push_str(&field.attr_name);
@@ -11587,7 +11701,7 @@ fn render_unpacked_operation_signature(
         output,
         &format!("{}    ", target_indent(target)),
         &operation.runtime_type_arguments,
-        !unpacked_input.parameters.is_empty(),
+        keyword_only,
     );
     if target == GenerationTarget::Client {
         render_rpc_option_parameters(output, "        ", keyword_only);
@@ -11806,13 +11920,13 @@ fn render_function_unpacked_implementation(
             .and_then(python_function_fixed_positional_args)
             .is_some()
             && has_keyword_only_parameters);
-    if keyword_marker {
-        start_line(output, target, "    *,\n");
-    }
     // A variadic primary function takes `*positional_args`, which is a marker too.
-    let keyword_only = keyword_marker
-        || primary_function
-            .is_some_and(|function| python_function_fixed_positional_args(function).is_none());
+    let keyword_only = unpacked_input.render_keyword_separator(
+        output,
+        &format!("{}    ", target_indent(target)),
+        keyword_marker,
+    ) || primary_function
+        .is_some_and(|function| python_function_fixed_positional_args(function).is_none());
 
     for field in &unpacked_input.parameters {
         if !rendered_function_implementation_renders_field(field, primary_function) {

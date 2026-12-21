@@ -682,6 +682,8 @@ pub struct OperationSpec<F: TypeFamily = AuthoredFamily> {
     pub doc: F::Text,
     pub return_doc: F::Text,
     pub input: Option<TypeSpec<F>>,
+    /// Input record field key exposed as a variadic argument by the convenience API.
+    pub varargs: Option<String>,
     pub output: Option<TypeSpec<F>>,
     pub output_transform: Option<OperationOutputTransformSpec<F>>,
     pub serialization_context: F::Text,
@@ -725,6 +727,7 @@ impl<F: TypeFamily> OperationSpec<F> {
             doc: map.map_text(self.doc),
             return_doc: map.map_text(self.return_doc),
             input: self.input.map(|input| input.map_names_with(map)),
+            varargs: self.varargs,
             output: self.output.map(|output| output.map_names_with(map)),
             output_transform: self
                 .output_transform

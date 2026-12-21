@@ -48,3 +48,7 @@ targets = ["workflow"]
 
 [type-showcase]
 targets = ["workflow"]
+
+[variadic-operations]
+languages = ["python"]
+targets = ["workflow"]

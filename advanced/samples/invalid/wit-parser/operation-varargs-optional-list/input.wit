@@ -1,0 +1,14 @@
+package test:operation-varargs-optional-list@1.0.0;
+
+interface batches {
+  record batch-request {
+    entries: option<list<string>>,
+  }
+
+  /// @nexus.varargs "entries"
+  submit-batch: func(request: batch-request);
+}
+
+world system {
+  export batches;
+}

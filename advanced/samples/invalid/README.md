@@ -60,13 +60,12 @@ available without a separate test mapping. It identifies the error variant
 without requiring the fixture to provide its payload fields.
 
 `contains` must have at least one nonempty fragment. Every fragment must occur
-in the rendered diagnostic. Prefer the complete message when it is deterministic
-and identical across the fixture's declared targets. Otherwise, use stable
-fragments that establish the intended failure, excluding machine-specific paths
-and other variable details. Prefer complete stable context and reason clauses
-over isolated keywords; relative paths can also have platform-specific
-separators. An unexpected success, a different error kind, or any missing
-fragment fails the test.
+in the rendered diagnostic. Assert as much of the diagnostic as is stable across
+the fixture's declared targets, using one fragment for each continuous stretch
+of stable text. Split at details that vary, such as machine-specific paths or
+platform-specific separators. Do not shorten an assertion just to use one
+fragment, or split continuous stable text into several fragments. An unexpected
+success, a different error kind, or any missing fragment fails the test.
 
 Unknown configuration fields and kinds are errors. Missing inputs or descriptor
 paths are fixture errors, not expected compiler failures.

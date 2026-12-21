@@ -920,8 +920,9 @@ A call that returns the resource returns a `ResourceContextManager`, such as
 ### Variadic Items
 
 `@nexus.varargs "<parameter>"` makes a resource method take the items of that
-list parameter as positional arguments. Only Python generates it, and Go refuses
-it.
+list parameter as positional arguments. On a freestanding operation, it names a
+non-optional list field of the request record instead. Only Python generates
+variadic arguments, and Go rejects the annotation.
 
 ```wit
 resource %stream {
@@ -934,6 +935,21 @@ resource %stream {
 ```python
 async def publish(self, *records: BodyT) -> int: ...
 ```
+
+```wit
+record publish-request {
+  topic: string,
+  messages: list<string>,
+}
+
+/// @nexus.varargs "messages"
+publish: func(request: publish-request);
+```
+
+Call `publish("first", "second", topic="news")`. The other request fields remain
+keyword-only; passing no messages sends an empty list. The request record still
+takes a list, and a list of flattened one-field records takes the field's
+values.
 
 ### Edge Cases and Error Conditions
 
@@ -1924,7 +1940,7 @@ below, such as protobuf bindings, function signatures, and conflicting options.
 | `@nexus.function-args`                  | freestanding function                                                                         |
 | `@nexus.add-rpc-compatible-with`        | type alias                                                                                    |
 | `@nexus.close`                          | resource method                                                                               |
-| `@nexus.varargs`                        | resource method                                                                               |
+| `@nexus.varargs`                        | resource method, freestanding function                                                        |
 
 <!-- annotation-placements:end -->
 
@@ -2833,10 +2849,11 @@ Marks the method that ends the resource. Its parameters must be optional. See
 
 ### @nexus.varargs
 
-**Placement:** Resource method **Syntax:** `@nexus.varargs "<parameter>"`
+**Placement:** Resource method or freestanding operation **Syntax:**
+`@nexus.varargs "<name>"`
 
-The method takes the items of that list parameter as positional arguments. See
-[Variadic Items](#variadic-items).
+The Python API takes the items of that list parameter or request field as
+positional arguments. See [Variadic Items](#variadic-items).
 
 ---
 

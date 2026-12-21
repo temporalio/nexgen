@@ -651,6 +651,7 @@ impl<'a> TypePlanningContext<'a> {
             doc: operation.doc.clone(),
             return_doc: operation.return_doc.clone(),
             input,
+            varargs: operation.varargs.clone(),
             output,
             output_transform: operation.output_transform.as_ref().map(|transform| {
                 OperationOutputTransformSpec {
@@ -1909,6 +1910,7 @@ interface alerts {
                     input: Some(TypeSpec::External(ExternalTypeSpec::Proto(Symbol::new(
                         proto_name,
                     )))),
+                    varargs: None,
                     output: Some(TypeSpec::External(ExternalTypeSpec::Proto(Symbol::new(
                         proto_name,
                     )))),
