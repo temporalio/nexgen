@@ -232,7 +232,8 @@ def client_append_records(
     rpc_metadata: collections.abc.Mapping[str, str | bytes] | None,
     rpc_timeout: timedelta | None,
 ) -> None:
-    nexus_client._client._impl.start_append_records(  # type: ignore[attr-defined]
+    client: temporalio.client.Client = nexus_client._client  # type: ignore[attr-defined]
+    client._impl.start_append_records(
         request, rpc_metadata=rpc_metadata, rpc_timeout=rpc_timeout
     )
 
