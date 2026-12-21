@@ -8,6 +8,7 @@ pub mod json_schema;
 pub mod language;
 pub mod nexgen_config;
 pub mod parser;
+pub mod protobuf;
 pub mod spec;
 
 use std::fs;
@@ -46,6 +47,28 @@ pub struct GenerateRequest {
     /// C#-only: the root namespace for generated types. Each input module's
     /// types live in a namespace below it. Ignored for other languages.
     pub dotnet_namespace: Option<String>,
+}
+
+/// Compile external message types and service definitions from a protoc request.
+pub fn generate_proto_definitions(
+    language: Language,
+    spec: spec::ApiSpec,
+    descriptors: &DescriptorIndex,
+    source_path: PathBuf,
+    package_name: &str,
+) -> Result<GeneratedFiles> {
+    let tree = ApiSpecTree::single_from_path(spec, source_path);
+    generator::generate_files_for_tree_with_targets_and_options(
+        language,
+        tree,
+        descriptors,
+        &[],
+        GenerateFilesOptions {
+            go_output_dir_name: package_name.to_owned(),
+            go_proto_operation_references: language == Language::Go,
+            ..Default::default()
+        },
+    )
 }
 
 pub fn generate_to_file(request: &GenerateRequest) -> Result<()> {
@@ -101,6 +124,7 @@ pub fn generate_to_file(request: &GenerateRequest) -> Result<()> {
     )?;
     let descriptors = DescriptorIndex::load_many(&request.descriptor_paths)?;
     let options = GenerateFilesOptions {
+        go_proto_operation_references: false,
         go_output_dir_name: if request.language == Language::Go {
             output_dir_name(&request.output_path)?
         } else {

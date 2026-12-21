@@ -10,7 +10,8 @@ use crate::error::{Error, Result};
 use crate::generator::ExternalModelBackend;
 use crate::generator::go::{
     GoPackageContext, PlannedMessageSource, PlannedMessageType, PlannedValueType, go_field_name,
-    render_go_doc_comment as render_wrapped_go_doc_comment,
+    go_operation_field, render_go_doc_comment as render_wrapped_go_doc_comment,
+    render_service_definition,
 };
 use crate::generator::json_schema::bare_ref_target;
 use crate::generator::json_schema::build_json_name_manifest;
@@ -19,7 +20,7 @@ use crate::json_schema::scalar::{ScalarKind, ScalarMatcher};
 use crate::language::Language;
 use crate::parser::NameManifest;
 use crate::planning::{PlannedFamily, PlannedJsonType, PlannedSpec};
-use crate::spec::{AliasTypeSpec, ExternalTypeSpec, OperationSpec, RecordSpec, TypeSpec};
+use crate::spec::{AliasTypeSpec, ExternalTypeSpec, RecordSpec, TypeSpec};
 
 #[derive(Debug, Deserialize, Default, Clone)]
 struct Schema {
@@ -1337,73 +1338,9 @@ impl ModelBackend {
         }
         let mut output = String::new();
         for service in &api_plan.services {
-            let service_var = service
-                .code_name
-                .value()
-                .map(str::to_string)
-                .unwrap_or_else(|| go_field_name(&service.name));
-            render_go_doc_comment(
-                &mut output,
-                "",
-                service.doc.value(),
-                &format!(
-                    "{service_var} is the Nexus service binding for {:?}.",
-                    service.wire_name
-                ),
-            );
-            if service.deprecated {
-                output.push_str("// Deprecated: This service is deprecated.\n");
-            }
-            output.push_str("var ");
-            output.push_str(&service_var);
-            output.push_str(" = struct {\n");
-            output.push_str("\tServiceName string\n");
-            for operation in &service.operations {
-                let operation_field = go_operation_field(operation);
-                render_go_doc_comment(
-                    &mut output,
-                    "\t",
-                    operation.doc.value(),
-                    &format!(
-                        "{operation_field} is the {:?} Nexus operation.",
-                        operation.wire_name
-                    ),
-                );
-                if operation.deprecated {
-                    output.push_str("\t// Deprecated: This operation is deprecated.\n");
-                }
-                output.push('\t');
-                output.push_str(&operation_field);
-                output.push(' ');
-                render_operation_reference_type(&mut output, operation, api_plan, package, self)?;
-                output.push('\n');
-            }
-            output.push_str("}{\n");
-            output.push_str("\tServiceName: ");
-            output.push_str(&go_string_literal(&service.wire_name));
-            output.push_str(",\n");
-            for operation in &service.operations {
-                output.push('\t');
-                output.push_str(&go_operation_field(operation));
-                output.push_str(": nexus.NewOperationReference[");
-                output.push_str(&operation_io_type(
-                    operation.input.as_ref(),
-                    api_plan,
-                    package,
-                    self,
-                )?);
-                output.push_str(", ");
-                output.push_str(&operation_io_type(
-                    operation.output.as_ref(),
-                    api_plan,
-                    package,
-                    self,
-                )?);
-                output.push_str("](");
-                output.push_str(&go_string_literal(&operation.wire_name));
-                output.push_str("),\n");
-            }
-            output.push_str("}\n\n");
+            render_service_definition(&mut output, service, |ty| {
+                operation_io_type(ty, api_plan, package, self)
+            })?;
             // The workflow client is part of the Workflow API. Output with no API target emits
             // just the service/operation reference struct, so callers drive the Nexus client
             // directly.
@@ -1425,17 +1362,6 @@ fn go_code_without_comments(output: &str) -> String {
         .filter(|line| !line.trim_start().starts_with("//"))
         .collect::<Vec<_>>()
         .join("\n")
-}
-
-/// The emitted Go identifier for an operation: the verbatim per-language
-/// `x-<lang>-name` override when present, else the derived field name. Mirrors
-/// the service `code_name` handling; never affects the wire name.
-fn go_operation_field(operation: &crate::spec::OperationSpec<PlannedFamily>) -> String {
-    operation
-        .code_name
-        .value()
-        .map(str::to_string)
-        .unwrap_or_else(|| go_field_name(&operation.name))
 }
 
 fn render_service_client(
@@ -1522,31 +1448,6 @@ fn render_service_client(
         output.push_str(", workflow.NexusOperationOptions{})\n}\n\n");
     }
 
-    Ok(())
-}
-
-fn render_operation_reference_type(
-    output: &mut String,
-    operation: &OperationSpec<PlannedFamily>,
-    api_plan: &PlannedSpec,
-    package: &GoPackageContext,
-    backend: &ModelBackend,
-) -> Result<()> {
-    output.push_str("nexus.OperationReference[");
-    output.push_str(&operation_io_type(
-        operation.input.as_ref(),
-        api_plan,
-        package,
-        backend,
-    )?);
-    output.push_str(", ");
-    output.push_str(&operation_io_type(
-        operation.output.as_ref(),
-        api_plan,
-        package,
-        backend,
-    )?);
-    output.push(']');
     Ok(())
 }
 

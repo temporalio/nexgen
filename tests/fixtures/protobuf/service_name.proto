@@ -1,0 +1,14 @@
+syntax = "proto3";
+
+package test.nexus.v1;
+
+import "messages/v1/approval_messages.proto";
+import "nexusannotations/v1/options.proto";
+
+service ApprovalService {
+  option (nexusannotations.v1.service).name = "custom.approvals.v1.ApprovalService";
+  rpc GetApprovalStatus(messages.v1.GetApprovalStatusRequest)
+      returns (messages.v1.GetApprovalStatusResponse) {
+    option (nexusannotations.v1.operation).name = "get-approval-status";
+  }
+}

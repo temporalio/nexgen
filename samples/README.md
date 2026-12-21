@@ -16,7 +16,7 @@ For the more advanced WIT-based generation and the JSON Schema Workflow API
   the per-language round-trip tests.
 - Per-language projects with the generated definitions and their tests:
   - [`dotnet/`](dotnet/) — see [`dotnet/README.md`](dotnet/README.md)
-  - [`go/`](go/) — see [`go/README.md`](go/README.md)
+  - [`go/`](go/) — see the [Go protobuf example](go/protobuf/README.md)
   - [`java/`](java/) — see [`java/README.md`](java/README.md)
   - [`python/`](python/) — see [`python/README.md`](python/README.md)
   - [`typescript/`](typescript/) — see

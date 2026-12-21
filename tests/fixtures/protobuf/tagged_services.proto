@@ -1,0 +1,60 @@
+syntax = "proto3";
+
+package tagging.v1;
+
+import "messages/v1/approval_messages.proto";
+import "nexusannotations/v1/options.proto";
+
+service ApprovalService {
+  option (nexusannotations.v1.service).name = "published-approvals";
+  option (nexusannotations.v1.service).tags = "pilot";
+
+  rpc GetApprovalStatus(messages.v1.GetApprovalStatusRequest)
+      returns (messages.v1.GetApprovalStatusResponse) {
+    option (nexusannotations.v1.operation).name = "read-approval";
+    option (nexusannotations.v1.operation).tags = "approval";
+    option (nexusannotations.v1.operation).tags = "read";
+  }
+
+  rpc WatchApprovals(messages.v1.GetApprovalStatusRequest)
+      returns (stream messages.v1.GetApprovalStatusResponse) {
+    option (nexusannotations.v1.operation).tags = "read";
+    option (nexusannotations.v1.operation).tags = "internal";
+  }
+
+  rpc InternalLookup(messages.v1.GetApprovalStatusRequest)
+      returns (messages.v1.GetApprovalStatusResponse);
+}
+
+service AuditService {
+  option (nexusannotations.v1.service).tags = "partner";
+
+  rpc ListApprovalEvents(messages.v1.ListApprovalEventsRequest)
+      returns (messages.v1.ListApprovalEventsResponse) {
+    option (nexusannotations.v1.operation).tags = "audit";
+  }
+}
+
+service InternalService {
+  option (nexusannotations.v1.service).tags = "pilot";
+  option (nexusannotations.v1.service).tags = "internal";
+
+  rpc WatchApprovals(messages.v1.GetApprovalStatusRequest)
+      returns (stream messages.v1.GetApprovalStatusResponse) {
+    option (nexusannotations.v1.operation).tags = "read";
+  }
+}
+
+service UntaggedService {
+  rpc WatchApprovals(messages.v1.GetApprovalStatusRequest)
+      returns (stream messages.v1.GetApprovalStatusResponse) {
+    option (nexusannotations.v1.operation).tags = "read";
+  }
+}
+
+service EmptyProfileService {
+  option (nexusannotations.v1.service).tags = "pilot";
+
+  rpc InternalLookup(messages.v1.GetApprovalStatusRequest)
+      returns (messages.v1.GetApprovalStatusResponse);
+}
