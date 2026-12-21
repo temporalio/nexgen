@@ -232,15 +232,9 @@ def client_append_records(
     rpc_metadata: collections.abc.Mapping[str, str | bytes] | None,
     rpc_timeout: timedelta | None,
 ) -> None:
-    _client_of(nexus_client)._impl.start_append_records(
+    nexus_client._client._impl.start_append_records(  # type: ignore[attr-defined]
         request, rpc_metadata=rpc_metadata, rpc_timeout=rpc_timeout
     )
-
-
-def _client_of(
-    nexus_client: "temporalio.client.NexusClient[typing.Any]",
-) -> "temporalio.client.Client":
-    return nexus_client._client  # type: ignore[attr-defined]
 
 
 def retry_policy_from_proto(
