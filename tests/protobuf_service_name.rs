@@ -102,7 +102,7 @@ fn collisions_fail_without_writing_partial_bindings() {
             ["service_name.proto", "conflicting_service.proto"],
             [
                 "Go identifier ApprovalService",
-                "nexus.v1.ApprovalService",
+                "test.nexus.v1.ApprovalService",
                 "other.nexus.v2.ApprovalService",
             ],
         ),

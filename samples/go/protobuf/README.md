@@ -52,7 +52,7 @@ default, the Nexus service name is the full protobuf service name (for example,
 and set `(nexusannotations.v1.service).name` or
 `(nexusannotations.v1.operation).name` to override the corresponding wire name.
 For a worker registered under a short service name, set the service option to
-that exact name. The earlier `nexus.v1` annotations also work.
+that exact name.
 
 ## Generate a subset of services and operations
 

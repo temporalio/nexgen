@@ -1,31 +1,14 @@
 syntax = "proto3";
 
-package nexus.v1;
+package test.nexus.v1;
 
-import "google/protobuf/descriptor.proto";
 import "messages/v1/approval_messages.proto";
-
-// The name fields of the Nexus service and operation annotations.
-extend google.protobuf.ServiceOptions {
-  ServiceOptions service = 8233;
-}
-
-message ServiceOptions {
-  string name = 1;
-}
-
-extend google.protobuf.MethodOptions {
-  OperationOptions operation = 8234;
-}
-
-message OperationOptions {
-  string name = 1;
-}
+import "nexusannotations/v1/options.proto";
 
 service ApprovalService {
-  option (nexus.v1.service).name = "custom.approvals.v1.ApprovalService";
+  option (nexusannotations.v1.service).name = "custom.approvals.v1.ApprovalService";
   rpc GetApprovalStatus(messages.v1.GetApprovalStatusRequest)
       returns (messages.v1.GetApprovalStatusResponse) {
-    option (nexus.v1.operation).name = "get-approval-status";
+    option (nexusannotations.v1.operation).name = "get-approval-status";
   }
 }

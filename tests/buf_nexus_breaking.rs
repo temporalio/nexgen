@@ -9,9 +9,7 @@ use nexgen::protobuf::{operation_wire_name, service_wire_name};
 use prost_reflect::DescriptorPool;
 
 const RULE: &str = "NEXUS_OPERATION_NAME_NO_DELETE";
-const LEGACY: &str = "nexus.v1";
-const CANONICAL: &str = "nexusannotations.v1";
-const DEFAULT_SERVICE: &str = "approvals.v1.ApprovalService";
+const DEFAULT_SERVICE: &str = "test.nexus.v1.ApprovalService";
 const DEFAULT_OPERATION: &str = "GetApprovalStatus";
 const PINNED_SERVICE: &str = "custom.approvals.v1.ApprovalService";
 const PINNED_OPERATION: &str = "get-approval-status";
@@ -34,135 +32,93 @@ fn wasm_checker_agrees_with_nexgen_on_published_names() {
             .unwrap(),
     );
 
-    for namespace in [LEGACY, CANONICAL] {
-        let directory = root.path().join(namespace);
-        let pinned = contract_source(namespace);
-        let service_option =
-            format!("  option ({namespace}.service).name = \"{PINNED_SERVICE}\";\n");
-        let operation_option =
-            format!("    option ({namespace}.operation).name = \"{PINNED_OPERATION}\";\n");
-        let defaults = pinned
-            .replace(&service_option, "")
-            .replace(&operation_option, "");
-        let rename =
-            |source: &str| source.replace("rpc GetApprovalStatus(", "rpc ReadApprovalStatus(");
-        let added = pinned.replace(
-            "  rpc GetApprovalStatus(",
-            "  rpc Extra(messages.v1.GetApprovalStatusRequest)\n      returns (messages.v1.GetApprovalStatusResponse);\n  rpc GetApprovalStatus(",
-        );
-        let cases = [
-            (
-                "default RPC rename",
-                defaults.as_str(),
-                rename(&defaults),
-                Some((DEFAULT_SERVICE, DEFAULT_OPERATION)),
-            ),
-            ("pinned RPC rename", pinned.as_str(), rename(&pinned), None),
-            (
-                "pin the default names",
-                &defaults,
-                pinned
-                    .replace(PINNED_SERVICE, DEFAULT_SERVICE)
-                    .replace(PINNED_OPERATION, DEFAULT_OPERATION),
-                None,
-            ),
-            (
-                "pin a different operation name",
-                &defaults,
-                pinned.replace(&service_option, ""),
-                Some((DEFAULT_SERVICE, DEFAULT_OPERATION)),
-            ),
-            (
-                "edit operation override",
-                &pinned,
-                pinned.replace(PINNED_OPERATION, "read-approval-status"),
-                Some((PINNED_SERVICE, PINNED_OPERATION)),
-            ),
-            (
-                "edit service override",
-                &pinned,
-                pinned.replace(PINNED_SERVICE, "new-service-name"),
-                Some((PINNED_SERVICE, PINNED_OPERATION)),
-            ),
-            (
-                "remove operation override",
-                &pinned,
-                pinned.replace(&operation_option, ""),
-                Some((PINNED_SERVICE, PINNED_OPERATION)),
-            ),
-            ("add an RPC", &pinned, added, None),
-            (
-                "empty overrides use defaults",
-                &defaults,
-                pinned
-                    .replace(PINNED_SERVICE, "")
-                    .replace(PINNED_OPERATION, ""),
-                None,
-            ),
-        ];
-
-        for (label, published, proposed, removed) in cases {
-            assert_ne!(published, proposed, "{namespace}: {label}");
-            write_contract(&directory.join("published"), namespace, published, &plugin);
-            write_contract(&directory.join("current"), namespace, &proposed, &plugin);
-            assert_breaking(&directory, label, removed);
-        }
-
-        // Both spellings collapse to GetApprovalStatus as an exported Go name.
-        write_contract(
-            &directory.join("published"),
-            namespace,
-            &defaults.replace("rpc GetApprovalStatus(", "rpc getApprovalStatus("),
-            &plugin,
-        );
-        write_contract(&directory.join("current"), namespace, &defaults, &plugin);
-        assert_breaking(
-            &directory,
-            "literal protobuf RPC spelling",
-            Some((DEFAULT_SERVICE, "getApprovalStatus")),
-        );
-    }
-
-    let migration = root.path().join("migration");
-    let canonical = contract_source(CANONICAL);
-    write_contract(
-        &migration.join("published"),
-        LEGACY,
-        &contract_source(LEGACY),
-        &plugin,
+    let pinned = include_str!("fixtures/protobuf/service_name.proto");
+    let service_option =
+        format!("  option (nexusannotations.v1.service).name = \"{PINNED_SERVICE}\";\n");
+    let operation_option =
+        format!("    option (nexusannotations.v1.operation).name = \"{PINNED_OPERATION}\";\n");
+    let defaults = pinned
+        .replace(&service_option, "")
+        .replace(&operation_option, "");
+    let rename = |source: &str| source.replace("rpc GetApprovalStatus(", "rpc ReadApprovalStatus(");
+    let added = pinned.replace(
+        "  rpc GetApprovalStatus(",
+        "  rpc Extra(messages.v1.GetApprovalStatusRequest)\n      returns (messages.v1.GetApprovalStatusResponse);\n  rpc GetApprovalStatus(",
     );
-    write_contract(
-        &migration.join("current"),
-        CANONICAL,
-        &canonical.replace("rpc GetApprovalStatus(", "rpc ReadApprovalStatus("),
-        &plugin,
-    );
-    assert_breaking(&migration, "migrate the annotation namespace", None);
-
-    let tags = root.path().join("tags");
-    let tagged = canonical.replace(
+    let lowercase = defaults.replace("rpc GetApprovalStatus(", "rpc getApprovalStatus(");
+    let tagged = pinned.replace(
         "  rpc GetApprovalStatus(",
         "  option (nexusannotations.v1.service).tags = \"public\";\n  rpc GetApprovalStatus(",
     );
-    write_contract(&tags.join("published"), CANONICAL, &tagged, &plugin);
-    write_contract(&tags.join("current"), CANONICAL, &canonical, &plugin);
-    assert_breaking(&tags, "remove a generation tag", None);
+    let cases = [
+        (
+            "default RPC rename",
+            defaults.as_str(),
+            rename(&defaults),
+            Some((DEFAULT_SERVICE, DEFAULT_OPERATION)),
+        ),
+        ("pinned RPC rename", pinned, rename(pinned), None),
+        (
+            "pin the default names",
+            &defaults,
+            pinned
+                .replace(PINNED_SERVICE, DEFAULT_SERVICE)
+                .replace(PINNED_OPERATION, DEFAULT_OPERATION),
+            None,
+        ),
+        (
+            "pin a different operation name",
+            &defaults,
+            pinned.replace(&service_option, ""),
+            Some((DEFAULT_SERVICE, DEFAULT_OPERATION)),
+        ),
+        (
+            "edit operation override",
+            pinned,
+            pinned.replace(PINNED_OPERATION, "read-approval-status"),
+            Some((PINNED_SERVICE, PINNED_OPERATION)),
+        ),
+        (
+            "edit service override",
+            pinned,
+            pinned.replace(PINNED_SERVICE, "new-service-name"),
+            Some((PINNED_SERVICE, PINNED_OPERATION)),
+        ),
+        (
+            "remove operation override",
+            pinned,
+            pinned.replace(&operation_option, ""),
+            Some((PINNED_SERVICE, PINNED_OPERATION)),
+        ),
+        ("add an RPC", pinned, added, None),
+        (
+            "empty overrides use defaults",
+            &defaults,
+            pinned
+                .replace(PINNED_SERVICE, "")
+                .replace(PINNED_OPERATION, ""),
+            None,
+        ),
+        (
+            "literal protobuf RPC spelling",
+            &lowercase,
+            defaults.clone(),
+            Some((DEFAULT_SERVICE, "getApprovalStatus")),
+        ),
+        ("remove a generation tag", &tagged, pinned.to_owned(), None),
+    ];
+
+    for (label, published, proposed, removed) in cases {
+        assert_ne!(published, proposed, "{label}");
+        write_contract(&root.path().join("published"), published, &plugin);
+        write_contract(&root.path().join("current"), &proposed, &plugin);
+        assert_breaking(root.path(), label, removed);
+    }
 }
 
-fn contract_source(namespace: &str) -> String {
-    let (_, service) = include_str!("fixtures/protobuf/service_name.proto")
-        .split_once("service ApprovalService")
-        .unwrap();
-    let annotation_path = namespace.replace('.', "/");
-    let service = service.replace(LEGACY, namespace);
-    format!(
-        "syntax = \"proto3\";\npackage approvals.v1;\nimport \"messages/v1/approval_messages.proto\";\nimport \"{annotation_path}/options.proto\";\nservice ApprovalService{service}"
-    )
-}
-
-fn write_contract(directory: &Path, namespace: &str, source: &str, plugin: &Path) {
+fn write_contract(directory: &Path, source: &str, plugin: &Path) {
     let messages = directory.join("messages/v1");
-    let annotations = directory.join(namespace.replace('.', "/"));
+    let annotations = directory.join("nexusannotations/v1");
     fs::create_dir_all(&messages).unwrap();
     fs::create_dir_all(&annotations).unwrap();
     fs::write(
@@ -172,8 +128,7 @@ fn write_contract(directory: &Path, namespace: &str, source: &str, plugin: &Path
     .unwrap();
     fs::write(
         annotations.join("options.proto"),
-        include_str!("fixtures/protobuf/nexusannotations/v1/options.proto")
-            .replace(CANONICAL, namespace),
+        include_str!("fixtures/protobuf/nexusannotations/v1/options.proto"),
     )
     .unwrap();
     fs::write(directory.join("approval.proto"), source).unwrap();

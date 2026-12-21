@@ -15,12 +15,6 @@ import (
 
 const ruleID = "NEXUS_OPERATION_NAME_NO_DELETE"
 
-// Keep these in the same order as the generator's resolver in src/protobuf.rs.
-var (
-	serviceAnnotations   = [2]protoreflect.FullName{"nexusannotations.v1.service", "nexus.v1.service"}
-	operationAnnotations = [2]protoreflect.FullName{"nexusannotations.v1.operation", "nexus.v1.operation"}
-)
-
 type operationName struct {
 	service   string
 	operation string
@@ -29,6 +23,11 @@ type operationName struct {
 type contract struct {
 	files      map[string]struct{}
 	operations map[operationName]protoreflect.MethodDescriptor
+}
+
+type nameAnnotation struct {
+	extension protoreflect.ExtensionTypeDescriptor
+	field     protoreflect.FieldDescriptor
 }
 
 func main() {
@@ -77,6 +76,16 @@ func readContract(files []descriptor.FileDescriptor) (contract, error) {
 		}
 	}
 
+	var registry protoregistry.Types
+	serviceAnnotation, err := registerNameAnnotation(&registry, extensions["nexusannotations.v1.service"], "google.protobuf.ServiceOptions")
+	if err != nil {
+		return contract{}, err
+	}
+	operationAnnotation, err := registerNameAnnotation(&registry, extensions["nexusannotations.v1.operation"], "google.protobuf.MethodOptions")
+	if err != nil {
+		return contract{}, err
+	}
+
 	result := contract{
 		files:      make(map[string]struct{}),
 		operations: make(map[operationName]protoreflect.MethodDescriptor),
@@ -90,7 +99,7 @@ func readContract(files []descriptor.FileDescriptor) (contract, error) {
 		services := fileDescriptor.Services()
 		for i := 0; i < services.Len(); i++ {
 			service := services.Get(i)
-			serviceName, err := wireName(extensions, service.Options(), serviceAnnotations, string(service.FullName()))
+			serviceName, err := wireName(&registry, service.Options(), serviceAnnotation, string(service.FullName()))
 			if err != nil {
 				return contract{}, fmt.Errorf("resolve %s: %w", service.FullName(), err)
 			}
@@ -100,7 +109,7 @@ func readContract(files []descriptor.FileDescriptor) (contract, error) {
 				if method.IsStreamingClient() || method.IsStreamingServer() {
 					continue
 				}
-				name, err := wireName(extensions, method.Options(), operationAnnotations, string(method.Name()))
+				name, err := wireName(&registry, method.Options(), operationAnnotation, string(method.Name()))
 				if err != nil {
 					return contract{}, fmt.Errorf("resolve %s: %w", method.FullName(), err)
 				}
@@ -111,45 +120,46 @@ func readContract(files []descriptor.FileDescriptor) (contract, error) {
 	return result, nil
 }
 
-func wireName(
-	extensions map[protoreflect.FullName]protoreflect.ExtensionDescriptor,
-	options proto.Message,
-	candidates [2]protoreflect.FullName,
-	fallback string,
-) (string, error) {
-	for _, name := range candidates {
-		declaration, exists := extensions[name]
-		if !exists || declaration.ContainingMessage().FullName() != options.ProtoReflect().Descriptor().FullName() {
-			continue
-		}
-		if declaration.Kind() != protoreflect.MessageKind || declaration.IsList() {
-			continue
-		}
-		field := declaration.Message().Fields().ByName("name")
-		if field == nil || field.Kind() != protoreflect.StringKind || field.IsList() {
-			continue
-		}
+func registerNameAnnotation(
+	registry *protoregistry.Types,
+	declaration protoreflect.ExtensionDescriptor,
+	extendee protoreflect.FullName,
+) (*nameAnnotation, error) {
+	if declaration == nil || declaration.ContainingMessage().FullName() != extendee {
+		return nil, nil
+	}
+	if declaration.Kind() != protoreflect.MessageKind || declaration.IsList() {
+		return nil, nil
+	}
+	field := declaration.Message().Fields().ByName("name")
+	if field == nil || field.Kind() != protoreflect.StringKind || field.IsList() {
+		return nil, nil
+	}
 
-		// Buf supplies custom options in the descriptor bytes. Decode against
-		// the extension from this snapshot to read the option value.
-		extension := dynamicpb.NewExtensionType(declaration)
-		var registry protoregistry.Types
-		if err := registry.RegisterExtension(extension); err != nil {
-			return "", err
-		}
-		encoded, err := proto.Marshal(options)
-		if err != nil {
-			return "", err
-		}
-		decoded := dynamicpb.NewMessage(declaration.ContainingMessage())
-		if err := (proto.UnmarshalOptions{Resolver: &registry}).Unmarshal(encoded, decoded); err != nil {
-			return "", err
-		}
-		typed := extension.TypeDescriptor()
-		if decoded.Has(typed) {
-			if value := decoded.Get(typed).Message().Get(field).String(); value != "" {
-				return value, nil
-			}
+	extension := dynamicpb.NewExtensionType(declaration)
+	if err := registry.RegisterExtension(extension); err != nil {
+		return nil, fmt.Errorf("register %s: %w", declaration.FullName(), err)
+	}
+	return &nameAnnotation{extension: extension.TypeDescriptor(), field: field}, nil
+}
+
+func wireName(registry *protoregistry.Types, options proto.Message, annotation *nameAnnotation, fallback string) (string, error) {
+	if annotation == nil {
+		return fallback, nil
+	}
+
+	// Decode Buf's custom option bytes using the schema's extension declaration.
+	encoded, err := proto.Marshal(options)
+	if err != nil {
+		return "", err
+	}
+	decoded := dynamicpb.NewMessage(annotation.extension.ContainingMessage())
+	if err := (proto.UnmarshalOptions{Resolver: registry}).Unmarshal(encoded, decoded); err != nil {
+		return "", err
+	}
+	if decoded.Has(annotation.extension) {
+		if value := decoded.Get(annotation.extension).Message().Get(annotation.field).String(); value != "" {
+			return value, nil
 		}
 	}
 	return fallback, nil
