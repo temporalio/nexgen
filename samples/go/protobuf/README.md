@@ -109,16 +109,33 @@ With `protoc`, pass each filter as its own `--nexgen_opt`, for example
 
 ## Check published Nexus names with Buf
 
+Build either checker from the same nexgen revision used for code generation.
+Both register `NEXUS_OPERATION_NAME_NO_DELETE`, so select one checker per
+`buf.yaml`.
+
+### Build the Go checker
+
 From the nexgen repository root, build the Go checker for Buf's WebAssembly
-runtime. Use the same nexgen revision for code generation and the checker.
+runtime.
 
 ```sh
 GOOS=wasip1 GOARCH=wasm go -C tools/buf-plugin-nexgen build -mod=readonly \
   -o "$PWD/buf-plugin-nexgen.wasm" .
 ```
 
-Place the artifact beside the contract repository's `buf.yaml` and add the
-plugin and rule. Keep any existing breaking rules in the `use` list.
+### Build the Rust checker
+
+For a native executable on `PATH`, run
+`cargo install --path . --locked --bin buf-plugin-nexgen` from the repository
+root. For Wasm, install the `wasm32-wasip1` Rust target and run
+`cargo build --locked --target wasm32-wasip1 --bin buf-plugin-nexgen`. The Rust
+checker uses binary PluginRPC, as exercised with Buf 1.76.0.
+
+### Configure the check
+
+Place either Wasm artifact beside the contract repository's `buf.yaml` as
+`buf-plugin-nexgen.wasm`, or set `plugin: buf-plugin-nexgen` for the native
+executable. Keep any existing breaking rules in the `use` list.
 
 ```yaml
 version: v2
@@ -153,10 +170,13 @@ when the repository also contains unrelated gRPC APIs.
 buf breaking --path proto/approvals --against published-nexus.binpb
 ```
 
-When changing the naming rules, run the parity test from the nexgen repository
-root. It builds the Wasm checker and compares its decisions with the Rust name
-resolver used by code generation.
+When changing the naming rules, run the parity tests from the nexgen repository
+root. They compare the Go Wasm checker and Rust native checker against the names
+resolved by code generation.
 
 ```sh
 cargo test --locked --all-features --test buf_nexus_breaking -- --ignored
 ```
+
+Set `NEXGEN_TEST_BUF_PLUGIN_WASM` to the Rust Wasm artifact to run the same
+comparison with the Rust Wasm checker.

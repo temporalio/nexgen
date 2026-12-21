@@ -1,1 +1,1 @@
-Add a Buf check plugin for detecting removed Nexus service and operation names in protobuf contracts. The Go plugin builds as a standalone WebAssembly artifact for the Buf Schema Registry.
+Add Go and Rust builds of the Buf check plugin for detecting removed Nexus service and operation names in protobuf contracts. The Rust checker shares its name resolver with nexgen code generation.

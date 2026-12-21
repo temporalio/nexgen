@@ -4,7 +4,7 @@ version = "0.2.15"
 edition = "2024"
 default-run = "nexgen"
 description = "Generate language-specific Nexus operation bindings from WIT"
-license = "MIT"
+license = "MIT AND Apache-2.0 AND BSD-3-Clause"
 repository = "https://github.com/temporalio/nexgen"
 readme = "README.md"
 include = [
@@ -30,6 +30,10 @@ path = "src/main.rs"
 [[bin]]
 name = "protoc-gen-nexgen"
 path = "src/bin/protoc-gen-nexgen.rs"
+
+[[bin]]
+name = "buf-plugin-nexgen"
+path = "src/bin/buf-plugin-nexgen/main.rs"
 
 [[test]]
 name = "compiler_failures"
