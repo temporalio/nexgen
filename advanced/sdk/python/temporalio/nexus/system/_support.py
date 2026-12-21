@@ -56,7 +56,7 @@ def default_producer(
 
     if temporalio.activity.in_activity():
         return activity_producer(temporalio.activity.info())
-    client = _client_of(nexus_client)
+    client: temporalio.client.Client = nexus_client._client  # type: ignore[attr-defined]
     return models.Producer(
         kind=models.ProducerKindClient(
             models.ClientProducer(
@@ -267,7 +267,8 @@ async def client_flush_stream(
     rpc_metadata: collections.abc.Mapping[str, str | bytes] | None,
     rpc_timeout: timedelta | None,
 ) -> "FlushStreamResponse":
-    return await _client_of(nexus_client)._impl.start_flush_stream(
+    client: temporalio.client.Client = nexus_client._client  # type: ignore[attr-defined]
+    return await client._impl.start_flush_stream(
         request, rpc_metadata=rpc_metadata, rpc_timeout=rpc_timeout
     )
 
@@ -282,8 +283,9 @@ async def client_create_stream(
 ) -> "CreateStreamResult[typing.Any]":
     from temporalio.client._stream_store import _create_call
 
+    client: temporalio.client.Client = nexus_client._client  # type: ignore[attr-defined]
     with _create_call():
-        return await _client_of(nexus_client)._impl.start_create_stream(
+        return await client._impl.start_create_stream(
             request, output_type, rpc_metadata=rpc_metadata, rpc_timeout=rpc_timeout
         )
 
@@ -296,7 +298,8 @@ async def client_read_records(
     rpc_metadata: collections.abc.Mapping[str, str | bytes] | None,
     rpc_timeout: timedelta | None,
 ) -> "ReadRecordsResponse[typing.Any]":
-    return await _client_of(nexus_client)._impl.start_read_records(
+    client: temporalio.client.Client = nexus_client._client  # type: ignore[attr-defined]
+    return await client._impl.start_read_records(
         request, output_type, rpc_metadata=rpc_metadata, rpc_timeout=rpc_timeout
     )
 
@@ -308,15 +311,10 @@ async def client_describe_stream(
     rpc_metadata: collections.abc.Mapping[str, str | bytes] | None,
     rpc_timeout: timedelta | None,
 ) -> "DescribeStreamResponse":
-    return await _client_of(nexus_client)._impl.start_describe_stream(
+    client: temporalio.client.Client = nexus_client._client  # type: ignore[attr-defined]
+    return await client._impl.start_describe_stream(
         request, rpc_metadata=rpc_metadata, rpc_timeout=rpc_timeout
     )
-
-
-def _client_of(
-    nexus_client: "temporalio.client.NexusClient[typing.Any]",
-) -> "temporalio.client.Client":
-    return nexus_client._client  # type: ignore[attr-defined]
 
 
 def retry_policy_from_proto(
