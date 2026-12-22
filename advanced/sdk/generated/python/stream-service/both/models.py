@@ -196,7 +196,7 @@ temporalio.converter.transfer_type_convertible(
 
 @dataclasses.dataclass(slots=True)
 class AppendRecordsRequest(typing.Generic[BodyT]):
-    """Append one batch. A retry with the same request id writes it once."""
+    """A batch of Records to append to a Stream."""
 
     stream_ref: StreamRef[BodyT]
     records: list[AppendRecord[BodyT]]
@@ -1040,7 +1040,9 @@ temporalio.converter.transfer_type_convertible(
 
 @dataclasses.dataclass(slots=True)
 class FlushStreamRequest(typing.Generic[BodyT]):
-    """A refused append fails the next flush of its Producer."""
+    """A flush waits for every earlier append to the Stream from this client or Workflow
+    run.
+    """
 
     stream_ref: StreamRef[BodyT]
     producer: Producer
@@ -1142,7 +1144,7 @@ temporalio.converter.transfer_type_convertible(
 
 @dataclasses.dataclass(slots=True)
 class ReadRecordsRequest(typing.Generic[BodyT]):
-    """Read Records after an offset."""
+    """A request for the Records after an offset."""
 
     stream_ref: StreamRef[BodyT]
     after_offset: bytes | None = None

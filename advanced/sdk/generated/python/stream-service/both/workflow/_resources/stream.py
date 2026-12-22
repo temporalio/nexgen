@@ -61,8 +61,8 @@ class Stream(typing.Generic[BodyT]):
     async def flush(
         self,
     ) -> FlushStreamResponse:
-        """Wait for earlier appends and return the last offset. It reports its Producer's
-        refusals.
+        """Wait for earlier appends and return the last offset. It fails if the Store
+        refused one of them.
         """
         request = FlushStreamRequest(
             stream_ref=self.stream_ref,

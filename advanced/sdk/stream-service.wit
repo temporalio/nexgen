@@ -180,14 +180,14 @@ interface stream-service {
     stream-id-conflict-policy-use-existing,
   }
 
-  /// @nexus.doc "Append one batch. A retry with the same request id writes it once."
+  /// @nexus.doc "A batch of Records to append to a Stream."
   /// @nexus.proto "temporal.api.sdk.v1.AppendRecordsRequest"
   record append-records-request {
     stream-ref: stream-ref,
     records: list<append-record>,
     // The Workflow source prevents user code from overriding its Producer.
     // Clients and Activities can select a Producer or use the context default.
-    /// @nexus.doc "The Producer of the batch. Defaults to the Producer of the calling context."
+    /// @nexus.doc "The Producer of the batch. If the caller passes none, the SDK sets it."
     /// @nexus.source targets="workflow" python="workflow_producer()"
     ///   typescript="workflowProducer()" dotnet="StreamWorkflowContext.Producer()"
     /// @nexus.default targets="client" python="_support.default_producer(self._nexus_client)"
@@ -197,18 +197,18 @@ interface stream-service {
 
   /// @nexus.proto "temporal.api.streamservice.v1.AppendRecordsResponse"
   record append-records-response {
-    // The Store sets the offset when it can.
+    // Empty if the Store writes the batch without learning its offset.
     last-offset: option<list<u8>>,
   }
 
-  /// @nexus.doc "A refused append fails the next flush of its Producer."
+  /// @nexus.doc
+  ///   "A flush waits for every earlier append to the Stream from this client or Workflow run."
   /// @nexus.proto "temporal.api.sdk.v1.FlushStreamRequest"
   record flush-stream-request {
     stream-ref: stream-ref,
-    // The sources are the ones of `append-records-request`, so that a flush finds the appends of
-    // the same Producer.
+    // The same Producer as in `append-records-request`, so that the flush finds its appends.
     /// @nexus.doc
-    ///   "The Producer whose refusals it reports. Defaults to the Producer of the calling context."
+    ///   "The Producer of the appends to wait for. If the caller passes none, the SDK sets it."
     /// @nexus.source targets="workflow" python="workflow_producer()"
     ///   typescript="workflowProducer()" dotnet="StreamWorkflowContext.Producer()"
     /// @nexus.default targets="client" python="_support.default_producer(self._nexus_client)"
@@ -219,11 +219,11 @@ interface stream-service {
   /// @nexus.proto "temporal.api.sdk.v1.FlushStreamResponse"
   record flush-stream-response {
     /// @nexus.doc
-    ///   "The last offset that the Store returned for the Producer's appends, or empty if none."
+    ///   "The last offset that the Store returned for the appends before the flush, or empty if none."
     last-offset: option<list<u8>>,
   }
 
-  /// @nexus.doc "Read Records after an offset."
+  /// @nexus.doc "A request for the Records after an offset."
   /// @nexus.proto "temporal.api.sdk.v1.ReadRecordsRequest"
   record read-records-request {
     stream-ref: stream-ref,
@@ -260,8 +260,8 @@ interface stream-service {
   resource %stream {
     constructor(stream-ref: stream-ref, created: option<bool>);
 
-    // The Workflow `append` has no `producer`, because the request field has a Workflow source.
-    // `append` is sync because it doesn't wait for the Store.
+    // Sends the Records to the Store and doesn't wait for the result, so it's sync. In Workflow
+    // code the SDK sets the Producer, so the generated `append` has no `producer`.
     /// @nexus.doc
     ///   "Append values, which the Store writes later. A refusal fails the next flush."
     /// @nexus.operation "append-records"
@@ -273,9 +273,10 @@ interface stream-service {
       producer: option<producer>,
     );
 
-    // The Workflow `flush` has no `producer`, because the request field has a Workflow source.
+    // Waits until the Store has written or refused the earlier appends. In Workflow code the SDK
+    // sets the Producer, so the generated `flush` has no `producer`.
     /// @nexus.doc
-    ///   "Wait for earlier appends and return the last offset. It reports its Producer's refusals."
+    ///   "Wait for earlier appends and return the last offset. It fails if the Store refused one of them."
     /// @nexus.operation "flush-stream"
     /// @nexus.impl targets="workflow" python="workflow_flush_stream"
     ///   returns="flush-stream-response"
@@ -320,7 +321,8 @@ interface stream-service {
   /// @nexus.api-omit
   append-records: func(request: append-records-request) -> append-records-response;
 
-  /// @nexus.doc "Wait for the earlier appends of the caller. For Workflow code, Core answers it."
+  /// @nexus.doc
+  ///   "Wait until the Store has written the caller's earlier appends. Return the last offset."
   /// @nexus.operation name="FlushStream"
   /// @nexus.api-omit
   flush-stream: func(request: flush-stream-request) -> flush-stream-response;
