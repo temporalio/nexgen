@@ -81,9 +81,6 @@ class Stream(typing.Generic[BodyT]):
     async def flush(
         self,
         producer: Producer | None = None,
-        *,
-        rpc_metadata: collections.abc.Mapping[str, str | bytes] | None = None,
-        rpc_timeout: datetime.timedelta | None = None,
     ) -> FlushStreamResponse:
         """Wait for earlier appends and return the last offset. It reports its Producer's
         refusals.
@@ -96,12 +93,7 @@ class Stream(typing.Generic[BodyT]):
                 else producer
             ),
         )
-        return await _support.client_flush_stream(
-            self._nexus_client,
-            request,
-            rpc_metadata=rpc_metadata,
-            rpc_timeout=rpc_timeout,
-        )
+        return await _support.client_flush_stream(self._nexus_client, request)
 
     async def read_page(
         self,

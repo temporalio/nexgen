@@ -264,14 +264,9 @@ def client_append_records(
 async def client_flush_stream(
     nexus_client: "temporalio.client.NexusClient[typing.Any]",
     request: "FlushStreamRequest[typing.Any]",
-    *,
-    rpc_metadata: collections.abc.Mapping[str, str | bytes] | None,
-    rpc_timeout: timedelta | None,
 ) -> "FlushStreamResponse":
     client: temporalio.client.Client = nexus_client._client  # type: ignore[attr-defined]
-    return await client._impl.start_flush_stream(
-        request, rpc_metadata=rpc_metadata, rpc_timeout=rpc_timeout
-    )
+    return await client._impl.start_flush_stream(request)
 
 
 async def client_create_stream(
