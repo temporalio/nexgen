@@ -207,6 +207,7 @@ pub(crate) struct PlannedResourceMethod {
 pub(crate) struct PlannedMethodImplementation {
     pub(crate) function: String,
     pub(crate) sync: bool,
+    pub(crate) rpc_options: bool,
     /// Resolution leaves only the operation output here. None returns nothing.
     pub(crate) returns: Option<PlannedResourceMethodResult>,
 }

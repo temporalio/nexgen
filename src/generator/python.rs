@@ -2170,7 +2170,11 @@ impl<'a> ApiPlanner<'a> {
         );
         output.push_str(&resource_method_call_name(method, bound_operations, target));
         output.push_str("(\n");
-        self.render_resource_method_params(output, method, client);
+        self.render_resource_method_params(
+            output,
+            method,
+            client && implementation.is_none_or(|implementation| implementation.rpc_options),
+        );
         output.push_str("    ) -> ");
         output.push_str(&result_annotation);
         output.push_str(":\n");
@@ -2251,7 +2255,7 @@ impl<'a> ApiPlanner<'a> {
 
     /// Renders `self` and the parameters of a resource method.
     /// The parameters of a resource method. A method of the client target also takes the RPC
-    /// options.
+    /// options, unless its `@nexus.impl` leaves them out.
     fn render_resource_method_params(
         &self,
         output: &mut String,
@@ -2402,6 +2406,9 @@ impl<'a> ApiPlanner<'a> {
             return;
         };
         let client = target == GenerationTarget::Client;
+        let implementation = method.implementations.get(&target);
+        let rpc_options =
+            client && implementation.is_none_or(|implementation| implementation.rpc_options);
         let names = resource_poll_names(
             &python_field_name(&method.name),
             operation.poll_items.is_some(),
@@ -2409,7 +2416,7 @@ impl<'a> ApiPlanner<'a> {
         output.push_str("\n    async def ");
         output.push_str(&names.pages);
         output.push_str("(\n");
-        self.render_resource_method_params(output, method, client);
+        self.render_resource_method_params(output, method, rpc_options);
         output.push_str("    ) -> collections.abc.AsyncGenerator[");
         output.push_str(&operation.output_annotation);
         output.push_str(", None]:\n");
@@ -2442,12 +2449,13 @@ impl<'a> ApiPlanner<'a> {
             target,
         );
         render_resource_method_request(output, &request_expr);
-        let support = method.implementations.get(&target).map(|implementation| {
+        let support = implementation.map(|implementation| {
             support_call(
                 &implementation.function,
                 target,
                 "nexus_client",
                 support_output_type(operation, implementation, "self.").as_deref(),
+                implementation.rpc_options,
             )
         });
         if client {
@@ -2471,7 +2479,7 @@ impl<'a> ApiPlanner<'a> {
         output.push_str("\n    def ");
         output.push_str(items_name);
         output.push_str("(\n");
-        self.render_resource_method_params(output, method, client);
+        self.render_resource_method_params(output, method, rpc_options);
         output.push_str("    ) -> PollIterator[");
         output.push_str(operation_input_annotation(operation));
         output.push_str(", ");
@@ -2497,7 +2505,7 @@ impl<'a> ApiPlanner<'a> {
                 let name = python_field_name(&param.name);
                 format!("{name}={name}")
             })
-            .chain(client.then(|| PYTHON_RPC_OPTION_ARGS.to_string()))
+            .chain(rpc_options.then(|| PYTHON_RPC_OPTION_ARGS.to_string()))
             .collect::<Vec<_>>()
             .join(", ");
         render_poll_items_return(
@@ -4518,6 +4526,14 @@ impl RenderedOperation<'_> {
         self.implementations.iter().find(|implementation| {
             implementation.targets.contains(&target) && implementation.function.value().is_some()
         })
+    }
+
+    /// Whether the operation's own function takes the RPC options in `target`.
+    fn function_takes_rpc_options(&self, target: GenerationTarget) -> bool {
+        target == GenerationTarget::Client
+            && self
+                .function_implementation(target)
+                .is_none_or(|implementation| implementation.rpc_options)
     }
 
     /// The poll helper, when the target gets the poll.
@@ -6841,6 +6857,7 @@ fn render_empty_package_init() -> String {
 /// The hook of an operation that the SDK implements.
 struct ImplHook {
     sync: bool,
+    rpc_options: bool,
     returns_output: bool,
 }
 
@@ -6854,6 +6871,7 @@ fn operation_implementation(
     if let Some(implementation) = operation.function_implementation(target) {
         return Some(ImplHook {
             sync: implementation.sync,
+            rpc_options: implementation.rpc_options,
             returns_output: !operation.output_none,
         });
     }
@@ -6870,6 +6888,7 @@ fn operation_implementation(
                     .get(&target)
                     .map(|implementation| ImplHook {
                         sync: implementation.sync,
+                        rpc_options: implementation.rpc_options,
                         returns_output: implementation.returns.is_some(),
                     })
             }
@@ -6899,7 +6918,7 @@ fn render_system_nexus_impl_hook_signature(
         output.push_str(&system_nexus_type_expr(&operation.descriptor_output_ref));
         output.push_str("] | None = None,\n");
     }
-    if target == GenerationTarget::Client {
+    if target == GenerationTarget::Client && hook.rpc_options {
         output.push_str("        *,\n");
         for (name, annotation) in PYTHON_RPC_OPTIONS {
             output.push_str("        ");
@@ -6952,7 +6971,7 @@ fn render_system_nexus_impl_hooks(
     if impl_hook_takes_output_type(operation, hook) {
         output.push_str(", output_type");
     }
-    output.push_str(if target == GenerationTarget::Client {
+    output.push_str(if target == GenerationTarget::Client && hook.rpc_options {
         ", rpc_metadata=rpc_metadata, rpc_timeout=rpc_timeout)\n"
     } else {
         ")\n"
@@ -6973,22 +6992,23 @@ fn render_system_nexus_client_interceptor(services: &[RenderedService<'_>]) -> S
         .collect::<Vec<_>>();
     let client = GenerationTarget::Client;
     // Ruff refuses an unused import, so a module imports only what its hooks use.
-    let implemented = operations
-        .iter()
-        .any(|(service, operation)| operation_implementation(service, operation, client).is_some());
+    let rpc_options = operations.iter().any(|(service, operation)| {
+        operation_implementation(service, operation, client).is_some_and(|hook| hook.rpc_options)
+    });
     let dispatched = operations
         .iter()
         .any(|(service, operation)| operation_implementation(service, operation, client).is_none());
     let mut output = String::new();
     render_generated_file_header(&mut output);
-    output.push_str(
-        "\n\nimport abc\nimport typing\n\nfrom .. import models\n\nif typing.TYPE_CHECKING:\n",
-    );
-    if implemented {
+    output.push_str("\n\nimport abc\nimport typing\n\nfrom .. import models\n");
+    if rpc_options || dispatched {
+        output.push_str("\nif typing.TYPE_CHECKING:\n");
+    }
+    if rpc_options {
         output.push_str("    import collections.abc\n    import datetime\n");
     }
     if dispatched {
-        if implemented {
+        if rpc_options {
             output.push('\n');
         }
         output.push_str(
@@ -8298,11 +8318,11 @@ fn render_rpc_option_arguments(output: &mut String, target: GenerationTarget, in
 fn render_request_call_arguments(
     output: &mut String,
     target: GenerationTarget,
-    runtime_type_args: &str,
+    operation: &RenderedOperation<'_>,
 ) {
     output.push_str("(request");
-    output.push_str(runtime_type_args);
-    if target == GenerationTarget::Client {
+    output.push_str(&operation.runtime_type_args("", false));
+    if operation.function_takes_rpc_options(target) {
         output.push_str(", ");
         output.push_str(PYTHON_RPC_OPTION_ARGS);
     }
@@ -9073,17 +9093,20 @@ fn render_resource_method_support_call(
         target,
         &nexus_client,
         output_type,
+        implementation.rpc_options,
     ));
     output.push('\n');
 }
 
 /// A client support function takes the Nexus client to reach the client interceptors, and the
-/// RPC options. A Workflow one finds the Workflow runtime itself.
+/// RPC options unless its `@nexus.impl` leaves them out. A Workflow one finds the Workflow
+/// runtime itself.
 fn support_call(
     function: &str,
     target: GenerationTarget,
     nexus_client: &str,
     output_type: Option<&str>,
+    rpc_options: bool,
 ) -> String {
     let client = target == GenerationTarget::Client;
     let args = client
@@ -9091,7 +9114,7 @@ fn support_call(
         .into_iter()
         .chain(["request"])
         .chain(output_type)
-        .chain(client.then_some("rpc_metadata=rpc_metadata, rpc_timeout=rpc_timeout"))
+        .chain((client && rpc_options).then_some(PYTHON_RPC_OPTION_ARGS))
         .collect::<Vec<_>>();
     format!("_support.{function}({})", args.join(", "))
 }
@@ -9110,6 +9133,7 @@ fn function_support_call(
         target,
         nexus_client,
         output_type.as_deref(),
+        implementation.rpc_options,
     );
     Some(if implementation.sync {
         call
@@ -10174,7 +10198,7 @@ fn render_function_unpacked_overload(
         keyword_only,
         "...",
     );
-    if target == GenerationTarget::Client {
+    if operation.function_takes_rpc_options(target) {
         render_rpc_option_parameters_with_default(output, "        ", keyword_only, "...");
     }
 
@@ -11106,7 +11130,9 @@ fn render_client_operation_method(
         output.push_str(",\n");
     }
     operation.render_runtime_type_parameters(output, "        ");
-    render_rpc_option_parameters(output, "        ", false);
+    if operation.function_takes_rpc_options(target) {
+        render_rpc_option_parameters(output, "        ", false);
+    }
     start_line(output, target, ") -> ");
     output.push_str(&operation_result_annotation(operation));
     output.push_str(":\n");
@@ -11266,7 +11292,10 @@ fn render_client_request_method(
         false,
         "None",
     );
-    render_rpc_option_parameters(output, "        ", keyword_only);
+    let rpc_options = operation.function_takes_rpc_options(target);
+    if rpc_options {
+        render_rpc_option_parameters(output, "        ", keyword_only);
+    }
     start_line(output, target, ") -> ");
     output.push_str(&operation_result_annotation(operation));
     output.push_str(":\n");
@@ -11282,9 +11311,13 @@ fn render_client_request_method(
     if operation.input.is_some() {
         output.push_str("request");
         output.push_str(&operation.runtime_type_args("", false));
-        output.push_str(", ");
+        if rpc_options {
+            output.push_str(", ");
+        }
     }
-    output.push_str(PYTHON_RPC_OPTION_ARGS);
+    if rpc_options {
+        output.push_str(PYTHON_RPC_OPTION_ARGS);
+    }
     output.push_str(")\n");
 }
 
@@ -11964,7 +11997,7 @@ fn render_unpacked_operation_function(
     start_line(output, target, "    )\n");
     start_line(output, target, "    return await ");
     output.push_str(&operation_call_target(target, service, operation));
-    render_request_call_arguments(output, target, &operation.runtime_type_args("", false));
+    render_request_call_arguments(output, target, operation);
 }
 
 fn render_unpacked_operation_signature(
@@ -12010,7 +12043,7 @@ fn render_unpacked_operation_signature(
         &operation.runtime_type_arguments,
         !unpacked_input.parameters.is_empty(),
     );
-    if target == GenerationTarget::Client {
+    if operation.function_takes_rpc_options(target) {
         render_rpc_option_parameters(output, "        ", keyword_only);
     }
     let mut annotation = String::new();
@@ -12280,7 +12313,7 @@ fn render_function_unpacked_implementation(
         keyword_only,
         "None",
     );
-    if target == GenerationTarget::Client {
+    if operation.function_takes_rpc_options(target) {
         render_rpc_option_parameters(output, "        ", keyword_only);
     }
 
@@ -12375,7 +12408,7 @@ fn render_function_unpacked_implementation(
     start_line(output, target, "    )\n");
     start_line(output, target, "    return await ");
     output.push_str(&operation_call_target(target, service, operation));
-    render_request_call_arguments(output, target, &operation.runtime_type_args("", false));
+    render_request_call_arguments(output, target, operation);
 }
 
 fn rendered_function_implementation_renders_field(

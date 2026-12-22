@@ -473,7 +473,7 @@ const CATALOG: &[Annotation] = {
         Annotation {
             name: "impl",
             sites: &[Method, Function],
-            keys: &["targets", "sync", "returns"],
+            keys: &["targets", "sync", "returns", "rpc-options"],
             language_keys: &[""],
             repeatable: true,
             // Only Python has the SDK support functions. Other generators ignore the directive.

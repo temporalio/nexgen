@@ -948,6 +948,9 @@ the support function too. Only Python generates it.
   function also takes the Nexus client and the RPC options.
 - `python` is the function in the SDK's `_support` module.
 - `sync="true"` makes the method and the hook a plain `def`.
+- `rpc-options="false"` leaves `rpc_metadata` and `rpc_timeout` out of the
+  method or function, its poll iterators, the support function and the hook. Use
+  it when no RPC happens. Only `targets="client"` takes it.
 - `returns` is the WIT type that a method returns, and it must be the operation
   output. Without it, the method returns `None`. A function returns its
   operation output, so it takes no `returns`.
@@ -2878,7 +2881,7 @@ The method takes the items of that list parameter as positional arguments. See
 
 **Placement:** Resource method or freestanding function **Syntax:**
 `@nexus.impl targets="<target>" python="<function>"`, with optional
-`sync="true"` and `returns="<type>"`
+`sync="true"`, `rpc-options="false"` and `returns="<type>"`
 
 The method or function calls an SDK support function in place of its operation.
 See

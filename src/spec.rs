@@ -707,6 +707,8 @@ pub struct OperationImplementationSpec<F: TypeFamily = AuthoredFamily> {
     pub function: F::Text,
     pub targets: Vec<GenerationTarget>,
     pub sync: bool,
+    /// The client function and its hook take the RPC options.
+    pub rpc_options: bool,
 }
 
 impl<F: TypeFamily> OperationSpec<F> {
@@ -753,6 +755,7 @@ impl<F: TypeFamily> OperationSpec<F> {
                     function: map.map_text(implementation.function),
                     targets: implementation.targets,
                     sync: implementation.sync,
+                    rpc_options: implementation.rpc_options,
                 })
                 .collect(),
             data,
@@ -804,6 +807,8 @@ pub struct MethodImplementationSpec<F: TypeFamily = AuthoredFamily> {
     pub targets: Vec<GenerationTarget>,
     /// The method and its hook are synchronous.
     pub sync: bool,
+    /// The client method and its hook take the RPC options.
+    pub rpc_options: bool,
     /// None returns nothing.
     pub returns: Option<ResourceResultSpec<F>>,
 }
@@ -879,6 +884,7 @@ impl<F: TypeFamily> ResourceMethodSpec<F> {
                     function: map.map_text(implementation.function),
                     targets: implementation.targets,
                     sync: implementation.sync,
+                    rpc_options: implementation.rpc_options,
                     returns: implementation
                         .returns
                         .map(|returns| returns.map_names_with(map)),

@@ -3071,6 +3071,7 @@ fn build_resource_method_impls(
                 function: implementation.function,
                 targets: implementation.targets,
                 sync: implementation.sync,
+                rpc_options: implementation.rpc_options,
                 returns,
             })
         })
@@ -3128,11 +3129,23 @@ fn build_impl_directives<'a>(
                 .transpose()
                 .map_err(invalid)?
                 .unwrap_or(false);
+            let rpc_options = directive
+                .value("rpc-options")
+                .map(parse_bool)
+                .transpose()
+                .map_err(invalid)?;
             let targets = build_origin_targets(directive, path, context, "impl")?;
             if targets.len() != 1 {
                 return Err(invalid(
                     "needs one target, `targets=\"workflow\"` or `targets=\"client\"`, because \
                      the Workflow and the client function take different arguments"
+                        .to_string(),
+                ));
+            }
+            if rpc_options.is_some() && !targets.contains(&GenerationTarget::Client) {
+                return Err(invalid(
+                    "takes `rpc-options` only with `targets=\"client\"`, because a Workflow \
+                     function has no RPC options"
                         .to_string(),
                 ));
             }
@@ -3142,6 +3155,7 @@ fn build_impl_directives<'a>(
                     function,
                     targets,
                     sync,
+                    rpc_options: rpc_options.unwrap_or(true),
                 },
             ))
         })
