@@ -79,7 +79,7 @@ def default_producer(
 ) -> "Producer":
     """Return the Producer of a write of Activity or client code."""
     import temporalio.activity
-    import temporalio.client
+    import temporalio.client  # pyright: ignore[reportUnusedImport]
     from temporalio.nexus.system.stream_service import models
 
     if temporalio.activity.in_activity():
