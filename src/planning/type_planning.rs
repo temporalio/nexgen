@@ -874,6 +874,7 @@ impl<'a> TypePlanningContext<'a> {
                             let planned = PlannedMethodImplementation {
                                 function: implementation.function.value()?.to_string(),
                                 sync: implementation.sync,
+                                rpc_options: implementation.rpc_options,
                                 returns: implementation.returns.as_ref().map(|returns| {
                                     self.planned_resource_method_result(service, returns)
                                 }),

@@ -783,6 +783,8 @@ pub struct MethodImplementationSpec<F: TypeFamily = AuthoredFamily> {
     pub targets: Vec<GenerationTarget>,
     /// The method and its hook are synchronous.
     pub sync: bool,
+    /// The client method and its hook take the RPC options.
+    pub rpc_options: bool,
     /// None returns nothing.
     pub returns: Option<ResourceResultSpec<F>>,
 }
@@ -858,6 +860,7 @@ impl<F: TypeFamily> ResourceMethodSpec<F> {
                     function: map.map_text(implementation.function),
                     targets: implementation.targets,
                     sync: implementation.sync,
+                    rpc_options: implementation.rpc_options,
                     returns: implementation
                         .returns
                         .map(|returns| returns.map_names_with(map)),

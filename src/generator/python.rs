@@ -2169,7 +2169,11 @@ impl<'a> ApiPlanner<'a> {
         );
         output.push_str(&resource_method_call_name(method, bound_operations, target));
         output.push_str("(\n");
-        self.render_resource_method_params(output, method, client);
+        self.render_resource_method_params(
+            output,
+            method,
+            client && implementation.is_none_or(|implementation| implementation.rpc_options),
+        );
         output.push_str("    ) -> ");
         output.push_str(&result_annotation);
         output.push_str(":\n");
@@ -2249,7 +2253,7 @@ impl<'a> ApiPlanner<'a> {
 
     /// Renders `self` and the parameters of a resource method.
     /// The parameters of a resource method. A method of the client target also takes the RPC
-    /// options.
+    /// options, unless its `@nexus.impl` leaves them out.
     fn render_resource_method_params(
         &self,
         output: &mut String,
@@ -6845,7 +6849,7 @@ fn render_system_nexus_impl_hook_signature(
     output.push_str("(\n        self,\n        request: ");
     output.push_str(&system_nexus_input_type_expr(operation));
     output.push_str(",\n");
-    if target == GenerationTarget::Client {
+    if target == GenerationTarget::Client && implementation.rpc_options {
         output.push_str("        *,\n");
         for (name, annotation) in PYTHON_RPC_OPTIONS {
             output.push_str("        ");
@@ -6890,7 +6894,7 @@ fn render_system_nexus_impl_hooks(
         "        return await self._next_system_nexus_interceptor().start_"
     });
     output.push_str(&operation.attr_name);
-    output.push_str(if target == GenerationTarget::Client {
+    output.push_str(if target == GenerationTarget::Client && implementation.rpc_options {
         "(\n            request, rpc_metadata=rpc_metadata, rpc_timeout=rpc_timeout\n        )\n"
     } else {
         "(request)\n"
@@ -6915,11 +6919,12 @@ fn render_system_nexus_client_interceptor(services: &[RenderedService<'_>]) -> S
     output.push_str(
         "\n\nimport abc\nimport typing\n\nfrom .. import models\n\nif typing.TYPE_CHECKING:\n",
     );
-    // Ruff refuses an unused import, so only a module with an impl hook imports these.
-    if operations
-        .iter()
-        .any(|(service, operation)| operation_implementation(service, operation, client).is_some())
-    {
+    // Ruff refuses an unused import, so only a module with an impl hook that takes the RPC
+    // options imports these.
+    if operations.iter().any(|(service, operation)| {
+        operation_implementation(service, operation, client)
+            .is_some_and(|implementation| implementation.rpc_options)
+    }) {
         output.push_str("    import collections.abc\n    import datetime\n\n");
     }
     output.push_str(
@@ -8949,8 +8954,11 @@ fn render_resource_method_support_call(
             output.push_str("(\n            self.");
             output.push_str(&resource_client_identifier(resource, "_nexus_client"));
             output.push_str(",\n            request,\n");
-            output.push_str("            rpc_metadata=rpc_metadata,\n");
-            output.push_str("            rpc_timeout=rpc_timeout,\n        )\n");
+            if implementation.rpc_options {
+                output.push_str("            rpc_metadata=rpc_metadata,\n");
+                output.push_str("            rpc_timeout=rpc_timeout,\n");
+            }
+            output.push_str("        )\n");
         }
     }
 }
