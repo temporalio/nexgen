@@ -24,6 +24,7 @@ of `@nexus` directives.
   - [Resource Return Binding](#resource-return-binding)
   - [Closing a Resource](#closing-a-resource)
   - [Variadic Items](#variadic-items)
+  - [Method Implementations](#method-implementations)
   - [Edge Cases and Error Conditions](#edge-cases-and-error-conditions)
 - [Proto-Backed Models](#proto-backed-models)
   - [Transfer-Type Conversion](#transfer-type-conversion)
@@ -934,6 +935,40 @@ resource %stream {
 ```python
 async def publish(self, *records: BodyT) -> int: ...
 ```
+
+### Method Implementations
+
+`@nexus.impl` makes a System Nexus resource method or function call an SDK
+support function, not its operation. The support function calls the operation
+hook of the outbound interceptors, and the SDK implements the operation at the
+end of the chain, so no Nexus call happens. The poll iterators of a method call
+the support function too. Only Python generates it.
+
+- `targets` is `workflow` or `client`, one per directive, because the client
+  function also takes the Nexus client and the RPC options.
+- `python` is the function in the SDK's `_support` module.
+- `sync="true"` makes the method and the hook a plain `def`.
+- `rpc-options="false"` leaves `rpc_metadata` and `rpc_timeout` out of the
+  method or function, its poll iterators, the support function and the hook. Use
+  it when no RPC happens. Only `targets="client"` takes it.
+- `returns` is the WIT type that a method returns, and it must be the operation
+  output. Without it, the method returns `None`. A function returns its
+  operation output, so it takes no `returns`.
+
+```wit
+resource %stream {
+  /// @nexus.operation "append-records"
+  /// @nexus.impl targets="workflow" python="workflow_append" sync="true"
+  /// @nexus.impl targets="client" python="client_append" sync="true"
+  append: func(records: list<append-record>);
+}
+```
+
+nexgen refuses it on a method that has a WIT result, binds no operation, or
+shares its operation, on a Workflow operation with no `@nexus.api-omit`, and
+with a `returns` that isn't the operation output. A function with it must return
+a resource or have `@nexus.output-transform`, and can't have `@nexus.poll` or an
+operation that a method binds.
 
 ### Edge Cases and Error Conditions
 
@@ -1925,6 +1960,7 @@ below, such as protobuf bindings, function signatures, and conflicting options.
 | `@nexus.add-rpc-compatible-with`        | type alias                                                                                    |
 | `@nexus.close`                          | resource method                                                                               |
 | `@nexus.varargs`                        | resource method                                                                               |
+| `@nexus.impl`                           | resource method, freestanding function                                                        |
 
 <!-- annotation-placements:end -->
 
@@ -2001,6 +2037,7 @@ The catalog currently declares these restrictions:
 | `@nexus.poll`                           | python               | required                |
 | `@nexus.context-propagation`            | go, java             | required                |
 | `@nexus.merge-from-function`            | java                 | not required by catalog |
+| `@nexus.impl`                           | python               | required                |
 
 <!-- annotation-availability:end -->
 
@@ -2837,6 +2874,18 @@ Marks the method that ends the resource. Its parameters must be optional. See
 
 The method takes the items of that list parameter as positional arguments. See
 [Variadic Items](#variadic-items).
+
+---
+
+### @nexus.impl
+
+**Placement:** Resource method or freestanding function **Syntax:**
+`@nexus.impl targets="<target>" python="<function>"`, with optional
+`sync="true"`, `rpc-options="false"` and `returns="<type>"`
+
+The method or function calls an SDK support function in place of its operation.
+See
+[Method Implementations](#method-implementations).
 
 ---
 

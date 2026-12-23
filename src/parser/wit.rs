@@ -2939,7 +2939,8 @@ fn build_resource(
             FunctionKind::Method(id) | FunctionKind::AsyncMethod(id) if id == resource_id
         )
     }) {
-        let (method, closes) = build_resource_method(resolve, function, path, &context, language)?;
+        let (method, closes) =
+            build_resource_method(resolve, interface, function, path, &context, language)?;
         if closes {
             if close.is_some() {
                 return Err(Error::InvalidWitDirective {
@@ -2982,6 +2983,7 @@ fn build_resource(
 /// The flag says whether this method carries `@nexus.close`. The resource records which one.
 fn build_resource_method(
     resolve: &Resolve,
+    interface: &Interface,
     function: &Function,
     path: &Path,
     resource_context: &str,
@@ -3022,6 +3024,8 @@ fn build_resource_method(
     let close = build_resource_method_close(&params, &directives, path, &context)?;
     let varargs = build_resource_method_varargs(&params, &directives, path, &context)?;
     let api_omitted = build_resource_method_api_omit(&directives, path, &context)?;
+    let implementations =
+        build_resource_method_impls(resolve, interface, &directives, path, &context, language)?;
 
     let method = ResourceMethodSpec {
         name: method_name,
@@ -3033,8 +3037,138 @@ fn build_resource_method(
         operation_name: build_resource_method_operation_name(&directives, path, &context)?,
         varargs,
         api_omitted,
+        implementations,
     };
     Ok((method, close))
+}
+
+/// `returns` is a WIT type name, so each generator maps it with no import.
+fn build_resource_method_impls(
+    resolve: &Resolve,
+    interface: &Interface,
+    directives: &[Directive],
+    path: &Path,
+    context: &str,
+    language: Language,
+) -> Result<Vec<MethodImplementationSpec>> {
+    build_impl_directives(directives, path, context)?
+        .into_iter()
+        .map(|(directive, implementation)| {
+            let returns = directive
+                .value("returns")
+                .map(|name| {
+                    let type_id = interface.types.get(name).ok_or_else(|| {
+                        impl_directive_error(
+                            path,
+                            context,
+                            format!("returns `{name}`, which the interface doesn't declare"),
+                        )
+                    })?;
+                    build_resource_result(resolve, &Type::Id(*type_id), path, context, language)
+                })
+                .transpose()?;
+            Ok(MethodImplementationSpec {
+                function: implementation.function,
+                targets: implementation.targets,
+                sync: implementation.sync,
+                rpc_options: implementation.rpc_options,
+                returns,
+            })
+        })
+        .collect()
+}
+
+fn build_operation_impls(
+    directives: &[Directive],
+    path: &Path,
+    context: &str,
+) -> Result<Vec<OperationImplementationSpec>> {
+    build_impl_directives(directives, path, context)?
+        .into_iter()
+        .map(|(directive, implementation)| {
+            if directive.value("returns").is_some() {
+                return Err(impl_directive_error(
+                    path,
+                    context,
+                    "returns the operation output on a function, so leave `returns` out"
+                        .to_string(),
+                ));
+            }
+            Ok(implementation)
+        })
+        .collect()
+}
+
+/// One directive per target, so each support function takes only what its target has.
+fn build_impl_directives<'a>(
+    directives: &'a [Directive],
+    path: &Path,
+    context: &str,
+) -> Result<Vec<(&'a Directive, OperationImplementationSpec)>> {
+    let invalid = |reason: String| impl_directive_error(path, context, reason);
+    directives
+        .iter()
+        .filter(|directive| directive.name() == "impl")
+        .map(|directive| {
+            let function = directive_language_string(directive);
+            if function.is_empty() {
+                return Err(invalid(
+                    "needs a support function, such as `python=\"append_records\"`".to_string(),
+                ));
+            }
+            if let Some(helper) = function
+                .by_language
+                .values()
+                .find(|helper| !is_valid_support_helper_path(helper))
+            {
+                return Err(invalid(format!("invalid support function `{helper}`")));
+            }
+            let sync = directive
+                .value("sync")
+                .map(parse_bool)
+                .transpose()
+                .map_err(invalid)?
+                .unwrap_or(false);
+            let rpc_options = directive
+                .value("rpc-options")
+                .map(parse_bool)
+                .transpose()
+                .map_err(invalid)?;
+            let targets = build_origin_targets(directive, path, context, "impl")?;
+            if targets.len() != 1 {
+                return Err(invalid(
+                    "needs one target, `targets=\"workflow\"` or `targets=\"client\"`, because \
+                     the Workflow and the client function take different arguments"
+                        .to_string(),
+                ));
+            }
+            if rpc_options.is_some() && !targets.contains(&GenerationTarget::Client) {
+                return Err(invalid(
+                    "takes `rpc-options` only with `targets=\"client\"`, because a Workflow \
+                     function has no RPC options"
+                        .to_string(),
+                ));
+            }
+            Ok((
+                directive,
+                OperationImplementationSpec {
+                    function,
+                    targets,
+                    sync,
+                    rpc_options: rpc_options.unwrap_or(true),
+                },
+            ))
+        })
+        .collect()
+}
+
+fn impl_directive_error(path: &Path, context: &str, reason: String) -> Error {
+    Error::InvalidWitDirective {
+        path: path.to_path_buf(),
+        context: context.to_string(),
+        directive: "@nexus.impl".to_string(),
+        reason,
+    }
 }
 
 /// A method that no target keeps has no use, so the directive must leave one target its method.
@@ -3238,6 +3372,15 @@ fn build_operation(
     let context_propagation_header =
         build_operation_context_propagation(resolve, function, &directives, path, &context)?;
     let poll = build_operation_poll(resolve, function, &directives, path, &context)?;
+    let implementations = build_operation_impls(&directives, path, &context)?;
+    // The poll functions of the operation would call it without the implementation.
+    if poll.is_some() && !implementations.is_empty() {
+        return Err(impl_directive_error(
+            path,
+            &context,
+            "can't be on a function with `@nexus.poll`".to_string(),
+        ));
+    }
     // On a free func, `@nexus.api-omit` hides the operation's public top-level function for its
     // targets while keeping the operation registered and bindable by resource methods. Only the
     // workflow target has a top-level function, so a workflow-excluding `targets` does nothing and
@@ -3302,6 +3445,7 @@ fn build_operation(
         context_propagation_header,
         poll,
         api_omitted,
+        implementations,
         data: (),
     })
 }

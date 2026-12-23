@@ -198,6 +198,18 @@ pub(crate) struct PlannedResourceMethod {
     /// source.
     pub(crate) sourced_params: BTreeMap<GenerationTarget, BTreeSet<String>>,
     pub(crate) binding: PlannedResourceMethodBindingSpec,
+    /// Set by `@nexus.impl` for each target that it gives a support function.
+    pub(crate) implementations: BTreeMap<GenerationTarget, PlannedMethodImplementation>,
+}
+
+/// The method calls this support function, and the SDK implements its operation hook.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct PlannedMethodImplementation {
+    pub(crate) function: String,
+    pub(crate) sync: bool,
+    pub(crate) rpc_options: bool,
+    /// Resolution leaves only the operation output here. None returns nothing.
+    pub(crate) returns: Option<PlannedResourceMethodResult>,
 }
 
 impl PlannedResource {
@@ -465,6 +477,7 @@ mod tests {
             api_omitted: api_omitted.iter().copied().collect(),
             sourced_params: BTreeMap::new(),
             binding: PlannedResourceMethodBindingSpec::Stub,
+            implementations: BTreeMap::new(),
         }
     }
 

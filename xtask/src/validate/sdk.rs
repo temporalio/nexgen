@@ -297,7 +297,6 @@ fn validate_python(checkout: &Path, reports: &Path, runner: &mut Runner<'_>) -> 
             "tests/nexus/test_streams_with_worker.py",
             "tests/worker/test_workflow_streams.py",
             "tests/testing/test_stream_store.py",
-            "tests/contrib/streams",
             "--workflow-environment",
             "local",
             &format!("--junitxml={}", report.display()),

@@ -694,7 +694,21 @@ pub struct OperationSpec<F: TypeFamily = AuthoredFamily> {
     /// operation stays registered, in the service, and bindable by resource methods. Empty
     /// keeps the function on every target.
     pub api_omitted: BTreeSet<GenerationTarget>,
+    /// Set by `@nexus.impl` on the function, with disjoint targets.
+    pub implementations: Vec<OperationImplementationSpec<F>>,
     pub data: F::OperationData,
+}
+
+/// The function calls this support function, and the SDK implements its operation hook. The hook
+/// returns the operation output, so the function wraps it as it would wrap a Nexus result.
+#[derive(Debug, Clone, PartialEq)]
+pub struct OperationImplementationSpec<F: TypeFamily = AuthoredFamily> {
+    /// A language with no function keeps the generated Nexus call.
+    pub function: F::Text,
+    pub targets: Vec<GenerationTarget>,
+    pub sync: bool,
+    /// The client function and its hook take the RPC options.
+    pub rpc_options: bool,
 }
 
 impl<F: TypeFamily> OperationSpec<F> {
@@ -734,6 +748,16 @@ impl<F: TypeFamily> OperationSpec<F> {
             context_propagation_header: map.map_text(self.context_propagation_header),
             poll: self.poll.map(|poll| poll.map_names_with(map)),
             api_omitted: self.api_omitted,
+            implementations: self
+                .implementations
+                .into_iter()
+                .map(|implementation| OperationImplementationSpec {
+                    function: map.map_text(implementation.function),
+                    targets: implementation.targets,
+                    sync: implementation.sync,
+                    rpc_options: implementation.rpc_options,
+                })
+                .collect(),
             data,
         }
     }
@@ -771,6 +795,22 @@ pub struct ResourceMethodSpec<F: TypeFamily = AuthoredFamily> {
     /// Targets whose resource class leaves this method out, from `@nexus.api-omit`. The bound
     /// operation stays in the service and in every other target.
     pub api_omitted: BTreeSet<GenerationTarget>,
+    /// Set by `@nexus.impl`, with disjoint targets.
+    pub implementations: Vec<MethodImplementationSpec<F>>,
+}
+
+/// The method calls this support function, and the SDK implements its operation hook.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MethodImplementationSpec<F: TypeFamily = AuthoredFamily> {
+    /// A language with no function keeps the generated Nexus call.
+    pub function: F::Text,
+    pub targets: Vec<GenerationTarget>,
+    /// The method and its hook are synchronous.
+    pub sync: bool,
+    /// The client method and its hook take the RPC options.
+    pub rpc_options: bool,
+    /// None returns nothing.
+    pub returns: Option<ResourceResultSpec<F>>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -837,6 +877,19 @@ impl<F: TypeFamily> ResourceMethodSpec<F> {
             operation_name: self.operation_name,
             varargs: self.varargs,
             api_omitted: self.api_omitted,
+            implementations: self
+                .implementations
+                .into_iter()
+                .map(|implementation| MethodImplementationSpec {
+                    function: map.map_text(implementation.function),
+                    targets: implementation.targets,
+                    sync: implementation.sync,
+                    rpc_options: implementation.rpc_options,
+                    returns: implementation
+                        .returns
+                        .map(|returns| returns.map_names_with(map)),
+                })
+                .collect(),
         }
     }
 }

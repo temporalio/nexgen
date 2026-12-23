@@ -6189,6 +6189,7 @@ fn build_operation(
         context_propagation_header: LanguageStringSpec::default(),
         poll: None,
         api_omitted: BTreeSet::new(),
+        implementations: Vec::new(),
         data: (),
     })
 }

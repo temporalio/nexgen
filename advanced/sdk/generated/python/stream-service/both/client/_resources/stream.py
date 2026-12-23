@@ -4,19 +4,18 @@ from __future__ import annotations
 
 import collections.abc
 import typing
-import uuid as _uuid
 import datetime
 
 if typing.TYPE_CHECKING:
     import temporalio.client
 
-from ...services import StreamService
 from ...models import (
     AppendRecord,
     AppendRecordsRequest,
-    AppendRecordsResponse,
     DescribeStreamRequest,
     DescribeStreamResponse,
+    FlushStreamRequest,
+    FlushStreamResponse,
     Producer,
     ReadRecordsRequest,
     ReadRecordsResponse,
@@ -33,7 +32,7 @@ BodyT = typing.TypeVar("BodyT")
 class Stream(typing.Generic[BodyT]):
     """One Stream. Build it from a stream-ref, or get it from a create."""
 
-    ref: StreamRef[BodyT]
+    stream_ref: StreamRef[BodyT]
     created: bool | None
 
     def __init__(
@@ -41,30 +40,30 @@ class Stream(typing.Generic[BodyT]):
         nexus_client: temporalio.client.NexusClient[typing.Any],
         /,
         *,
-        ref: StreamRef[BodyT],
+        stream_ref: StreamRef[BodyT],
         created: bool | None,
     ) -> None:
         self._nexus_client: temporalio.client.NexusClient[typing.Any] = nexus_client
         if type(self) is not Stream:
             raise TypeError("Generic resource subclasses are not supported")
-        self.ref = ref
+        self.stream_ref = stream_ref
         self.created = created
 
     @property
     def body_type(self) -> type[BodyT]:
-        arguments = typing.get_args(getattr(self.ref, "__orig_class__", None))
+        arguments = typing.get_args(getattr(self.stream_ref, "__orig_class__", None))
         return typing.cast("type[BodyT]", arguments[0] if arguments else object)
 
-    async def append(
+    def append(
         self,
         *records: BodyT,
         producer: Producer | None = None,
         rpc_metadata: collections.abc.Mapping[str, str | bytes] | None = None,
         rpc_timeout: datetime.timedelta | None = None,
-    ) -> AppendRecordsResponse:
-        """Append values, and return the offsets of the batch."""
+    ) -> None:
+        """Append values, which the Store writes later. A refusal fails the next flush."""
         request = AppendRecordsRequest(
-            ref=self.ref,
+            stream_ref=self.stream_ref,
             producer=(
                 (_support.default_producer(self._nexus_client))
                 if producer is None
@@ -72,14 +71,29 @@ class Stream(typing.Generic[BodyT]):
             ),
             records=[AppendRecord(body=value) for value in records],
         )
-        handle = await self._nexus_client.start_operation(
-            operation=StreamService.append_records,
-            arg=request,
-            id=f"{_uuid.uuid4()}",
-            rpc_metadata=rpc_metadata or {},
+        _support.client_append_records(
+            self._nexus_client,
+            request,
+            rpc_metadata=rpc_metadata,
             rpc_timeout=rpc_timeout,
         )
-        return await handle.result()
+
+    async def flush(
+        self,
+        producer: Producer | None = None,
+    ) -> FlushStreamResponse:
+        """Wait for earlier appends and return the last offset. It fails if the Store
+        refused one of them.
+        """
+        request = FlushStreamRequest(
+            stream_ref=self.stream_ref,
+            producer=(
+                (_support.default_producer(self._nexus_client))
+                if producer is None
+                else producer
+            ),
+        )
+        return await _support.client_flush_stream(self._nexus_client, request)
 
     async def read_page(
         self,
@@ -95,21 +109,19 @@ class Stream(typing.Generic[BodyT]):
         Record.
         """
         request = ReadRecordsRequest(
-            ref=self.ref,
+            stream_ref=self.stream_ref,
             after_offset=after_offset,
             max_records=max_records,
             max_bytes=max_bytes,
             wait=wait,
         )
-        handle = await self._nexus_client.start_operation(
-            operation="ReadRecords",
-            arg=request,
-            id=f"{_uuid.uuid4()}",
-            result_type=ReadRecordsResponse[self.body_type],
-            rpc_metadata=rpc_metadata or {},
+        return await _support.client_read_records(
+            self._nexus_client,
+            request,
+            ReadRecordsResponse[self.body_type],
+            rpc_metadata=rpc_metadata,
             rpc_timeout=rpc_timeout,
         )
-        return await handle.result()
 
     async def read_pages(
         self,
@@ -135,7 +147,7 @@ class Stream(typing.Generic[BodyT]):
                 limits.
         """
         request = ReadRecordsRequest(
-            ref=self.ref,
+            stream_ref=self.stream_ref,
             after_offset=after_offset,
             max_records=max_records,
             max_bytes=max_bytes,
@@ -143,15 +155,13 @@ class Stream(typing.Generic[BodyT]):
         )
         nexus_client = self._nexus_client
         while True:
-            operation_handle = await nexus_client.start_operation(
-                operation="ReadRecords",
-                arg=request,
-                id=f"{_uuid.uuid4()}",
-                result_type=ReadRecordsResponse[self.body_type],
-                rpc_metadata=rpc_metadata or {},
+            response = await _support.client_read_records(
+                nexus_client,
+                request,
+                ReadRecordsResponse[self.body_type],
+                rpc_metadata=rpc_metadata,
                 rpc_timeout=rpc_timeout,
             )
-            response = await operation_handle.result()
             next_request = _support.next_read_request(request, response)
             yield response
             if next_request is None:
@@ -185,7 +195,7 @@ class Stream(typing.Generic[BodyT]):
                 limits.
         """
         request = ReadRecordsRequest(
-            ref=self.ref,
+            stream_ref=self.stream_ref,
             after_offset=after_offset,
             max_records=max_records,
             max_bytes=max_bytes,
@@ -214,16 +224,14 @@ class Stream(typing.Generic[BodyT]):
     ) -> DescribeStreamResponse:
         """Return the newest offset of the Stream."""
         request = DescribeStreamRequest(
-            ref=self.ref,
+            stream_ref=self.stream_ref,
         )
-        handle = await self._nexus_client.start_operation(
-            operation=StreamService.describe_stream,
-            arg=request,
-            id=f"{_uuid.uuid4()}",
-            rpc_metadata=rpc_metadata or {},
+        return await _support.client_describe_stream(
+            self._nexus_client,
+            request,
+            rpc_metadata=rpc_metadata,
             rpc_timeout=rpc_timeout,
         )
-        return await handle.result()
 
 
 __all__ = ["Stream"]

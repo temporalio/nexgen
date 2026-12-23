@@ -325,7 +325,8 @@ fn collect_symbol_module_import(
 
 use super::*;
 use crate::spec::{
-    FunctionTypeDescriptorSpec, OperationOutputTransformSpec, OperationPollSpec, ResourceResultSpec,
+    FunctionTypeDescriptorSpec, OperationImplementationSpec, OperationOutputTransformSpec,
+    OperationPollSpec, ResourceResultSpec,
 };
 
 pub(super) struct TypePlanningContext<'a> {
@@ -669,6 +670,16 @@ impl<'a> TypePlanningContext<'a> {
                 resume: poll.resume.clone(),
             }),
             api_omitted: operation.api_omitted.clone(),
+            implementations: operation
+                .implementations
+                .iter()
+                .map(|implementation| OperationImplementationSpec {
+                    function: implementation.function.clone(),
+                    targets: implementation.targets.clone(),
+                    sync: implementation.sync,
+                    rpc_options: implementation.rpc_options,
+                })
+                .collect(),
             data: PlannedOperationData {
                 output_resource_return: plan_operation_resource_return(
                     &self.spec,
@@ -867,6 +878,27 @@ impl<'a> TypePlanningContext<'a> {
                     api_omitted: method.api_omitted.clone(),
                     sourced_params: method.sourced_params.clone(),
                     binding,
+                    implementations: method
+                        .implementations
+                        .iter()
+                        .filter_map(|implementation| {
+                            let planned = PlannedMethodImplementation {
+                                function: implementation.function.value()?.to_string(),
+                                sync: implementation.sync,
+                                rpc_options: implementation.rpc_options,
+                                returns: implementation.returns.as_ref().map(|returns| {
+                                    self.planned_resource_method_result(service, returns)
+                                }),
+                            };
+                            Some(
+                                implementation
+                                    .targets
+                                    .iter()
+                                    .map(move |target| (*target, planned.clone())),
+                            )
+                        })
+                        .flatten()
+                        .collect(),
                 })
             })
             .collect::<Result<Vec<_>>>()?;
@@ -1918,6 +1950,7 @@ interface alerts {
                     context_propagation_header: LanguageStringSpec::default(),
                     poll: None,
                     api_omitted: BTreeSet::new(),
+                    implementations: Vec::new(),
                     data: (),
                 }],
                 resources: Vec::new(),

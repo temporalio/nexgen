@@ -9,8 +9,9 @@ option java_outer_classname = "StreamProto";
 option ruby_package = "Temporalio::Api::Sdk::V1";
 option csharp_namespace = "Temporalio.Api.Sdk.V1";
 
-// The SDK selects a Store from `StreamRef`. Store requests in `temporal.api.streamservice.v1`
-// contain only the Stream id.
+// SDKs generate their Stream API from these messages. They stay in the SDK and don't go to the
+// server. The SDK selects a Store from `StreamRef`. Store requests in
+// `temporal.api.streamservice.v1` contain only the Stream id.
 
 import "google/protobuf/duration.proto";
 
@@ -32,8 +33,10 @@ message StreamRef {
 // (-- api-linter: core::0133=disabled
 //     aip.dev/not-precedent: The request identifies a Stream by its ref. --)
 message CreateStreamRequest {
-  // Required. The Stream to create. Its `id` must not be empty.
-  StreamRef stream_ref = 1;
+  // Required. The Stream to create. Its `id` must not be empty. Its name differs from the
+  // `stream_ref` of the response, so that generated code takes the created Stream from the
+  // response, with the Store that the SDK selected.
+  StreamRef new_stream_ref = 1;
   temporal.api.enums.v1.StreamIdConflictPolicy id_conflict_policy = 2;
 }
 
@@ -41,25 +44,45 @@ message CreateStreamRequest {
 // The reference includes the Store selected by the SDK.
 message CreateStreamResponse {
   // The SDK fills the Store name so that another caller can route the reference.
-  StreamRef ref = 1;
+  StreamRef stream_ref = 1;
   // False when `USE_EXISTING` returned a Stream that already existed.
   bool created = 2;
 }
 
 // Experimental. Might change in the future.
-// Uses the Store request contract, with a `StreamRef` for SDK routing.
+// A batch of Records to append to a Stream. Uses the Store request contract, with a `StreamRef`
+// for SDK routing.
 message AppendRecordsRequest {
   // Required.
-  StreamRef ref = 1;
+  StreamRef stream_ref = 1;
   temporal.api.stream.v1.Producer producer = 2;
   repeated temporal.api.stream.v1.AppendRecord records = 3;
 }
 
 // Experimental. Might change in the future.
-// Uses the Store request contract, with a `StreamRef` for SDK routing.
+// A flush waits for every earlier append to the Stream from this client or Workflow run. It fails
+// with the first refused append that no earlier flush reported. The SDK handles a flush itself
+// and doesn't send it to a Store or the server.
+message FlushStreamRequest {
+  // Required.
+  StreamRef stream_ref = 1;
+  // Required. Each Workflow Task is its own Producer, but a flush covers every append from the run.
+  temporal.api.stream.v1.Producer producer = 2;
+}
+
+// Experimental. Might change in the future.
+message FlushStreamResponse {
+  // Optional. The last offset that the Store returned for the appends before the flush, or empty
+  // if none. A reader can start after this offset.
+  bytes last_offset = 1;
+}
+
+// Experimental. Might change in the future.
+// A request for the Records after an offset. Uses the Store request contract, with a `StreamRef`
+// for SDK routing.
 message ReadRecordsRequest {
   // Required.
-  StreamRef ref = 1;
+  StreamRef stream_ref = 1;
   // (-- api-linter: core::0140::prepositions=disabled
   //     aip.dev/not-precedent: "after" marks an exclusive read boundary. --)
   bytes after_offset = 2;
@@ -74,5 +97,5 @@ message ReadRecordsRequest {
 // Uses the Store request contract, with a `StreamRef` for SDK routing.
 message DescribeStreamRequest {
   // Required.
-  StreamRef ref = 1;
+  StreamRef stream_ref = 1;
 }

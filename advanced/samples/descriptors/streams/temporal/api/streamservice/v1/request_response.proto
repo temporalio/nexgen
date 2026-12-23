@@ -23,8 +23,8 @@ import "temporal/api/stream/v1/message.proto";
 // A retry with the original create request id returns `created` true, even with `FAIL`.
 // Either policy returns `EXPIRED` while the Store remembers an expired Stream.
 //
-// Retention is a Store setting. It starts at create and restarts when an append writes a new batch.
-// Reads and resends keep the existing expiry.
+// Retention is a Store policy. Keep Records for as long as a Workflow History can replay them,
+// including after a Workflow reset.
 // (-- api-linter: core::0133=disabled
 //     aip.dev/not-precedent: The request identifies a Stream by its id. --)
 message CreateStreamRequest {
@@ -41,9 +41,16 @@ message CreateStreamResponse {
 }
 
 // Experimental. Might change in the future.
-// Retries must use the same Producer, attempt, request id and batch. A remembered request id
-// returns the original offsets without writing again. The Store sets its resend window per
-// Producer. An empty or forgotten request id permits a second write.
+// A batch of Records to append to a Stream.
+//
+// A Store writes a batch one time, also when it gets the batch again.
+//
+// - A retry repeats the request id. A Store remembers the request ids of recent batches. If it
+//   still remembers the id, it returns the original response and does not write the batch again.
+//   A retry with an empty or forgotten request id can write the batch a second time.
+// - A Worker that replays a Workflow sends an append again, with the same `workflow` Producer,
+//   attempt and `sequence`. A Store recognizes that batch by its `sequence`, so it doesn't keep
+//   the request id of each batch of a Workflow.
 message AppendRecordsRequest {
     // Required.
     string stream_id = 1;
@@ -51,14 +58,24 @@ message AppendRecordsRequest {
     temporal.api.stream.v1.Producer producer = 2;
     // Required. A batch has at least one Record.
     repeated temporal.api.stream.v1.AppendRecord records = 3;
+    // Required for a `workflow` Producer, and 0 for any other Producer. It's the position of the
+    // batch among the batches of its Workflow Task attempt to the Stream, starting at 1.
+    //
+    // For each attempt on a Stream, a Store keeps the first and the highest `sequence` that it
+    // wrote. A Store that fences may keep them for the newest attempt only.
+    //
+    // - It writes the first batch that it gets from an attempt, whatever its `sequence`, and then
+    //   only the batch with the next `sequence` after the highest.
+    // - For a `sequence` from the first to the highest, it writes nothing and returns success.
+    // - For any other `sequence`, it returns `OUT_OF_SEQUENCE`.
+    int64 sequence = 4;
 }
 
 // Experimental. Might change in the future.
-// The offsets of the first and the last Record of the batch.
+// The offset of the last Record of the batch.
 message AppendRecordsResponse {
-    // Required and nonempty.
-    bytes first_offset = 1;
-    // Required and nonempty.
+    // Optional. Empty if the Store writes the batch without learning its offset. A flush returns
+    // the last one to user code.
     bytes last_offset = 2;
 }
 
