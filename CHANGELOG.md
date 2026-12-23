@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.18] - 2026-12-23
+
+### Added
+
+- Add `@nexus.impl` on System Nexus resource methods, which then call an SDK support function in place of their operation. Only Python generates it.
+- `@nexus.impl` also works on a function that returns a resource, on a generic output, and on a method with poll iterators, which then call the support function.
+
+### Changed
+
+- The Stream SDK fixture uses `@nexus.impl` for a sync `append` and an async `flush` that reports the refusals of one Producer, and only Python generates it.
+
 ## [0.2.17] - 2026-12-18
 
 ### Fixed
