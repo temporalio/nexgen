@@ -158,14 +158,18 @@ class Stream(typing.Generic[BodyT]):
             max_bytes=max_bytes,
             wait=wait,
         )
+
+        async def read_page(
+            request: ReadRecordsRequest[BodyT],
+        ) -> ReadRecordsResponse[BodyT]:
+            response = await _support.workflow_read_records(
+                request, ReadRecordsResponse[self.body_type]
+            )
+            return response
+
         return PollIterator(
             request,
-            self.read_pages(
-                after_offset=after_offset,
-                max_records=max_records,
-                wait=wait,
-                max_bytes=max_bytes,
-            ),
+            read_page,
             lambda response: response.records,
             _support.next_read_request,
             _support.resume_read_request,
