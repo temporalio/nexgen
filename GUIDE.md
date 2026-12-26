@@ -3132,8 +3132,9 @@ The Python SDK’s Stream continuation and resume helpers are in
   `@nexus.omit`, or a field that isn't a list in the model, such as a proto
   `bytes` field. It also refuses `python-resume` without `items`, and `items` in
   a package with a model or resource called `PollIterator`.
-- Use `asyncio.timeout` to limit a whole iteration. After an error, resume after
-  the last Record you consumed.
+- Use `asyncio.timeout` to limit a whole iteration. After an error or a timeout,
+  the next `async for` on the same item iterator sends `next_request` again. A
+  page iterator ends at its first error.
 
 ---
 
