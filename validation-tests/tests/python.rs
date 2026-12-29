@@ -1787,3 +1787,150 @@ fn renders_sample_with_versioned_header() {
     );
     assert!(!output.is_empty());
 }
+
+/// Reads a growing log with one item iterator, while random page calls fail or time out. Every
+/// value should come one time and in order, from each kind of generated item iterator.
+#[test]
+fn python_poll_items_continue_after_an_error_or_a_timeout() {
+    let temp = tempfile::tempdir().unwrap();
+    let input_path = temp.path().join("poll-items.wit");
+    fs::write(
+        &input_path,
+        r#"
+package temporal:poll-items@1.0.0;
+
+world service { export reader; }
+
+/// @nexus.endpoint "reader"
+interface reader {
+  record read-request { log-id: string, after: option<s64> }
+  record read-response { values: list<s64>, done: bool }
+
+  resource log {
+    constructor(log-id: string);
+
+    /// @nexus.operation "read-values"
+    read: func(after: option<s64>) -> read-response;
+  }
+
+  /// @nexus.poll python="next_read" items="values" python-resume="resume_read"
+  read-values: func(request: read-request) -> read-response;
+
+  /// @nexus.poll python="next_read" items="values" targets="client"
+  scan-values: func(request: read-request) -> read-response;
+}
+"#,
+    )
+    .unwrap();
+    fs::write(
+        temp.path().join("poll_support.py"),
+        r#"
+import dataclasses
+
+def resume_read(request, value):
+    return dataclasses.replace(request, after=value)
+
+def next_read(request, response):
+    if response.done:
+        return None
+    return resume_read(request, response.values[-1]) if response.values else request
+"#,
+    )
+    .unwrap();
+    generate_to_file(&GenerateRequest {
+        config: NexgenConfig {
+            system_nexus: true,
+            targets: vec![GenerationTarget::Workflow, GenerationTarget::Client],
+        },
+        language: Language::Python,
+        input_paths: vec![input_path],
+        support_package: Some("poll_support".into()),
+        descriptor_paths: vec![],
+        output_path: temp.path().join("poll_items"),
+        format: false,
+        java_package_name: None,
+        ts_date_time_types: Default::default(),
+        dotnet_namespace: None,
+    })
+    .unwrap();
+
+    assert_python_script_succeeds(
+        r#"
+import asyncio, random, sys
+from types import SimpleNamespace
+from unittest import mock
+
+import pytest
+
+sys.path.insert(0, sys.argv[1])
+from poll_items import client, workflow
+from poll_items.models import ReadResponse
+
+
+class Server:
+    def __init__(self, seed):
+        self.random = random.Random(seed)
+        self.last = 0
+
+    async def read(self, request):
+        outcome = self.random.choice(["page", "page", "error", "timeout"])
+        if outcome == "error":
+            raise ConnectionError
+        unread = list(range((request.after or 0) + 1, self.last + 1))
+        if outcome == "timeout" or not unread:
+            # A second call would yield the values of this page too.
+            with pytest.raises(RuntimeError):
+                await anext(self.iterator)
+            await asyncio.Future()
+        page = unread[: self.random.randint(0, 3)]
+        return ReadResponse(values=page, done=20 in page)
+
+    async def start_client(self, *, arg, **_):
+        return SimpleNamespace(result=lambda: self.read(arg))
+
+    async def start_workflow(self, *, input, **_):
+        return self.read(input)
+
+
+def client_method(server):
+    nexus_client = SimpleNamespace(start_operation=server.start_client)
+    return client.Log(nexus_client, log_id="log").read()
+
+
+def client_function(server):
+    class Client(client.ReaderClientExtension):
+        def create_nexus_client(self, service, endpoint):
+            return SimpleNamespace(start_operation=server.start_client)
+
+    return Client().iter_scan_values_items(log_id="log")
+
+
+def workflow_method(server):
+    return workflow.get_log(log_id="log").read()
+
+
+async def check(read, seed):
+    server = Server(seed)
+    nexus_client = SimpleNamespace(start_operation=server.start_workflow)
+    seen = []
+    with mock.patch("temporalio.workflow.create_nexus_client", return_value=nexus_client):
+        server.iterator = read(server)
+        while True:
+            server.last = min(server.last + server.random.randint(0, 4), 20)
+            try:
+                async with asyncio.timeout(0):
+                    async for value in server.iterator:
+                        seen.append(value)
+                break
+            except (ConnectionError, TimeoutError):
+                pass
+    assert seen == list(range(1, 21)), (read.__name__, seed, seen)
+
+
+for read in (client_method, client_function, workflow_method):
+    for seed in range(100):
+        asyncio.run(check(read, seed))
+"#,
+        &[temp.path().to_str().unwrap()],
+    );
+}

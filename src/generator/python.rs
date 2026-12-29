@@ -2458,21 +2458,19 @@ impl<'a> ApiPlanner<'a> {
                 implementation.rpc_options,
             )
         });
-        if client {
-            output.push_str("        nexus_client = self.");
-            output.push_str(&resource_client_identifier(resource, "_nexus_client"));
-            output.push('\n');
-            render_client_poll_loop(
-                output,
-                service,
-                operation,
-                &next_expr,
-                "self.",
-                support.as_deref(),
-            );
+        let nexus_client = if client {
+            format!(
+                "        nexus_client = self.{}\n",
+                resource_client_identifier(resource, "_nexus_client")
+            )
+        } else if support.is_none() && service.endpoint.is_none() {
+            "        nexus_client = getattr(self, \"_nexus_client\")\n".to_string()
         } else {
-            render_workflow_poll_loop(output, service, operation, &next_expr, support.as_deref());
-        }
+            String::new()
+        };
+        let page_call = poll_page_call(target, service, operation, "self.", support.as_deref());
+        output.push_str(&nexus_client);
+        render_poll_loop(output, &page_call, &next_expr);
         let (Some((_, item)), Some(items_name)) = (&operation.poll_items, &names.items) else {
             return;
         };
@@ -2498,23 +2496,8 @@ impl<'a> ApiPlanner<'a> {
             operation.experimental,
         );
         render_resource_method_request(output, &request_expr);
-        let page_args = method
-            .params
-            .iter()
-            .map(|param| {
-                let name = python_field_name(&param.name);
-                format!("{name}={name}")
-            })
-            .chain(rpc_options.then(|| PYTHON_RPC_OPTION_ARGS.to_string()))
-            .collect::<Vec<_>>()
-            .join(", ");
-        render_poll_items_return(
-            output,
-            "        ",
-            operation,
-            &format!("self.{}({page_args})", names.pages),
-            &next_expr,
-        );
+        output.push_str(&nexus_client);
+        render_poll_items_return(output, operation, &page_call, &next_expr);
     }
 
     fn python_resource_method_result_annotation(&self, method: &PlannedResourceMethod) -> String {
@@ -8006,12 +7989,17 @@ class PollIterator(typing.Generic[_PollRequestT, _PollItemT]):
     ``next_request`` is the request to resume with. After an item, the resume helper gives
     it. Without a resume helper, it reads the item's page again. After a page's last item,
     it is the page helper's request. It is ``None`` when the page helper returns ``None``.
+
+    An error or a cancel doesn't end the iterator. The next ``anext`` sends ``next_request``
+    again.
     """
 
     def __init__(
         self,
         request: _PollRequestT,
-        pages: collections.abc.AsyncIterator[_PollResponseT],
+        read_page: collections.abc.Callable[
+            [_PollRequestT], collections.abc.Awaitable[_PollResponseT]
+        ],
         items: collections.abc.Callable[
             [_PollResponseT], collections.abc.Sequence[_PollItemT] | None
         ],
@@ -8024,10 +8012,9 @@ class PollIterator(typing.Generic[_PollRequestT, _PollItemT]):
         async def read(
             page_request: _PollRequestT,
         ) -> tuple[_PollRequestT | None, collections.deque[_PollItemT]]:
-            response = await anext(pages)
-            # The page iterator keeps its requests to itself, so the page helper runs here
-            # again. It runs before the caller gets an item, so a changed item can't change
-            # the next request.
+            response = await read_page(page_request)
+            # The page helper runs before the caller gets an item, so a changed item can't
+            # change the next request.
             return next_page(page_request, response), collections.deque(
                 items(response) or ()
             )
@@ -8045,6 +8032,7 @@ class PollIterator(typing.Generic[_PollRequestT, _PollItemT]):
         self._page: collections.deque[_PollItemT] = collections.deque()
         self._page_request: _PollRequestT = request
         self._page_next: _PollRequestT | None = None
+        self._reading: bool = False
 
     def __aiter__(self) -> PollIterator[_PollRequestT, _PollItemT]:
         return self
@@ -8053,8 +8041,15 @@ class PollIterator(typing.Generic[_PollRequestT, _PollItemT]):
         while not self._page:
             if self.next_request is None:
                 raise StopAsyncIteration
+            # Two calls at the same time would both yield the items of one page.
+            if self._reading:
+                raise RuntimeError("anext(): the iterator is already running")
             self._page_request = self.next_request
-            self._page_next, self._page = await self._read(self._page_request)
+            self._reading = True
+            try:
+                self._page_next, self._page = await self._read(self._page_request)
+            finally:
+                self._reading = False
             if not self._page:
                 self.next_request = self._page_next
         item = self._page.popleft()
@@ -9021,47 +9016,6 @@ fn request_operation_call(operation: &RenderedOperation<'_>) -> String {
         request_operation_function_name(operation),
         operation.runtime_type_args("self.", operation.unpacked_input.is_none())
     )
-}
-
-/// The loop of a Workflow poll iterator, after the first request. Each page awaits the call of the
-/// Workflow method, and then the poll helper gives the next request, as in the client loop.
-/// `support` is the support function call of an implemented method, which replaces the Nexus call.
-fn render_workflow_poll_loop(
-    output: &mut String,
-    service: &RenderedService<'_>,
-    operation: &RenderedOperation<'_>,
-    next_expr: &str,
-    support: Option<&str>,
-) {
-    if let Some(support) = support {
-        output.push_str("        while True:\n            response = await ");
-        output.push_str(support);
-        output.push('\n');
-    } else {
-        if service.endpoint.is_none() {
-            output.push_str("        nexus_client = getattr(self, \"_nexus_client\")\n");
-        }
-        output.push_str("        while True:\n");
-        let mut call = String::new();
-        render_workflow_operation_handle(&mut call, service, operation);
-        // The method body is one level less deep than the loop body.
-        for line in call.lines() {
-            if !line.is_empty() {
-                output.push_str("    ");
-            }
-            output.push_str(line);
-            output.push('\n');
-        }
-        output.push_str("            response = await handle\n");
-    }
-    // The helper runs first, so a change to the yielded page doesn't change the next request.
-    output.push_str("            next_request = ");
-    output.push_str(next_expr);
-    output.push_str("(request, response)\n");
-    output.push_str("            yield response\n");
-    output.push_str("            if next_request is None:\n");
-    output.push_str("                return\n");
-    output.push_str("            request = next_request\n");
 }
 
 fn render_resource_method_request(output: &mut String, request_expr: &str) {
@@ -10587,7 +10541,7 @@ fn render_operation_functions(
         render_operation_poll_function(output, service, operation, &next_expr);
         if operation.poll_items.is_some() {
             output.push('\n');
-            render_operation_poll_items_function(output, operation, &next_expr);
+            render_operation_poll_items_function(output, service, operation, &next_expr);
         }
     }
 }
@@ -10747,12 +10701,14 @@ fn render_operation_poll_function(
     render_poll_function_request(output, operation);
     // The iteration uses one Nexus client for every page.
     render_inline_nexus_client(output, target, service);
-    render_client_poll_loop(output, service, operation, next_expr, "", None);
+    let page_call = poll_page_call(target, service, operation, "", None);
+    render_poll_loop(output, &page_call, next_expr);
 }
 
 /// The item iterator of a polled operation, with the parameters of its page iterator.
 fn render_operation_poll_items_function(
     output: &mut String,
+    service: &RenderedService<'_>,
     operation: &RenderedOperation<'_>,
     next_expr: &str,
 ) {
@@ -10786,41 +10742,21 @@ fn render_operation_poll_items_function(
         None,
         operation.experimental,
     );
-    render_poll_function_request(output, operation);
-    let runtime_type_args = operation
-        .runtime_type_arguments
-        .iter()
-        .map(|name| python_runtime_type_argument_name(name))
-        .map(|name| format!("{name}={name}"));
-    let request_args = match unpacked_input {
-        Some(unpacked_input) => unpacked_input
-            .parameters
-            .iter()
-            .map(|field| format!("{0}={0}", field.attr_name))
-            .collect(),
-        None => vec!["request=request".to_string()],
-    };
-    let page_args = runtime_type_args
-        .chain(request_args)
-        .chain(std::iter::once(PYTHON_RPC_OPTION_ARGS.to_string()))
-        .collect::<Vec<_>>()
-        .join(", ");
-    render_poll_items_return(
+    render_runtime_type_fallbacks(
         output,
         target_body_indent(target),
-        operation,
-        &format!(
-            "self.{}({page_args})",
-            poll_function_name(&operation.attr_name)
-        ),
-        next_expr,
+        &operation.runtime_type_arguments,
     );
+    render_poll_function_request(output, operation);
+    render_inline_nexus_client(output, target, service);
+    let page_call = poll_page_call(target, service, operation, "", None);
+    render_poll_items_return(output, operation, &page_call, next_expr);
 }
 
-/// Returns a `PollIterator` that yields the items of the pages of `page_call`.
+/// Returns a `PollIterator` that yields the items of the pages of `page_call`. An async generator
+/// ends at its first error, so the `PollIterator` makes the page calls itself.
 fn render_poll_items_return(
     output: &mut String,
-    indent: &str,
     operation: &RenderedOperation<'_>,
     page_call: &str,
     next_expr: &str,
@@ -10829,22 +10765,24 @@ fn render_poll_items_return(
         return;
     };
     let resume = operation.poll_resume();
-    output.push_str(indent);
-    output.push_str("return PollIterator(\n");
+    output.push_str(&format!(
+        "\n        async def read_page(request: {}) -> {}:\n{page_call}            return response\n\n",
+        operation_input_annotation(operation),
+        operation.output_annotation,
+    ));
+    output.push_str("        return PollIterator(\n");
     for arg in [
         "request",
-        page_call,
+        "read_page",
         &format!("lambda response: response.{items_attr}"),
         next_expr,
         resume.as_deref().unwrap_or("None"),
     ] {
-        output.push_str(indent);
-        output.push_str("    ");
+        output.push_str("            ");
         output.push_str(arg);
         output.push_str(",\n");
     }
-    output.push_str(indent);
-    output.push_str(")\n");
+    output.push_str("        )\n");
 }
 
 /// The parameters of a client poll iterator, which are those of the operation's own method.
@@ -10903,26 +10841,46 @@ fn render_poll_function_request(output: &mut String, operation: &RenderedOperati
     }
 }
 
-/// The loop of a client poll iterator, after the first request and the Nexus client. Each page
-/// is a new operation, so it gets a new random operation ID.
+/// The call of one page, which sets `response`. It is in the loop of the page iterator and in the
+/// `read_page` function of the item iterator.
 /// `support` is the support function call of an implemented method, which replaces the Nexus call.
-fn render_client_poll_loop(
+fn poll_page_call(
+    target: GenerationTarget,
+    service: &RenderedService<'_>,
+    operation: &RenderedOperation<'_>,
+    receiver: &str,
+    support: Option<&str>,
+) -> String {
+    let mut output = String::new();
+    if let Some(support) = support {
+        output.push_str(&format!("            response = await {support}\n"));
+    } else if target == GenerationTarget::Client {
+        render_client_poll_page(&mut output, service, operation, receiver);
+    } else {
+        let mut call = String::new();
+        render_workflow_operation_handle(&mut call, service, operation);
+        // The method body is one level less deep than the page call.
+        for line in call.lines() {
+            if !line.is_empty() {
+                output.push_str("    ");
+            }
+            output.push_str(line);
+            output.push('\n');
+        }
+        output.push_str("            response = await handle\n");
+    }
+    output
+}
+
+/// The Nexus call of one client page. Each page is a new operation, so it gets a new random
+/// operation ID.
+fn render_client_poll_page(
     output: &mut String,
     service: &RenderedService<'_>,
     operation: &RenderedOperation<'_>,
-    next_expr: &str,
     receiver: &str,
-    support: Option<&str>,
 ) {
     let target = GenerationTarget::Client;
-    start_line(output, target, "    while True:\n");
-    if let Some(support) = support {
-        start_line(output, target, "        response = await ");
-        output.push_str(support);
-        output.push('\n');
-        render_poll_loop_end(output, target, next_expr);
-        return;
-    }
     // A standalone iterator takes the request fields as parameters, so `handle` can be one of them.
     start_line(
         output,
@@ -10960,18 +10918,20 @@ fn render_client_poll_loop(
             "        response = await operation_handle.result()\n",
         );
     }
-    render_poll_loop_end(output, target, next_expr);
 }
 
-fn render_poll_loop_end(output: &mut String, target: GenerationTarget, next_expr: &str) {
+/// The loop of a page iterator, after the first request and the Nexus client.
+fn render_poll_loop(output: &mut String, page_call: &str, next_expr: &str) {
+    output.push_str("        while True:\n");
+    output.push_str(page_call);
     // The helper runs first, so a change to the yielded page doesn't change the next request.
-    start_line(output, target, "        next_request = ");
+    output.push_str("            next_request = ");
     output.push_str(next_expr);
     output.push_str("(request, response)\n");
-    start_line(output, target, "        yield response\n");
-    start_line(output, target, "        if next_request is None:\n");
-    start_line(output, target, "            return\n");
-    start_line(output, target, "        request = next_request\n");
+    output.push_str("            yield response\n");
+    output.push_str("            if next_request is None:\n");
+    output.push_str("                return\n");
+    output.push_str("            request = next_request\n");
 }
 
 /// Only the overload that takes the operation name takes the `result_type` of a generic output.

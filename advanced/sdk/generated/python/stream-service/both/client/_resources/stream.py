@@ -201,16 +201,23 @@ class Stream(typing.Generic[BodyT]):
             max_bytes=max_bytes,
             wait=wait,
         )
-        return PollIterator(
-            request,
-            self.read_pages(
-                after_offset=after_offset,
-                max_records=max_records,
-                wait=wait,
-                max_bytes=max_bytes,
+        nexus_client = self._nexus_client
+
+        async def read_page(
+            request: ReadRecordsRequest[BodyT],
+        ) -> ReadRecordsResponse[BodyT]:
+            response = await _support.client_read_records(
+                nexus_client,
+                request,
+                ReadRecordsResponse[self.body_type],
                 rpc_metadata=rpc_metadata,
                 rpc_timeout=rpc_timeout,
-            ),
+            )
+            return response
+
+        return PollIterator(
+            request,
+            read_page,
             lambda response: response.records,
             _support.next_read_request,
             _support.resume_read_request,
