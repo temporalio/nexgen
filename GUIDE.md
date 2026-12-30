@@ -938,27 +938,21 @@ async def publish(self, *records: BodyT) -> int: ...
 
 ### Method Implementations
 
-`@nexus.impl` names the SDK support function that implements the operation of a
-System Nexus resource method or function, so no Nexus call happens. Only Python
+`@nexus.impl` gives a System Nexus resource method or function an SDK support
+function that implements its operation, so no Nexus call happens. Only Python
 generates it.
 
-nexgen generates each step up to the support function:
-
-1. The method, the function and each poll iterator call the operation hook
-   `start_<operation>` on the first interceptor of the outbound chain.
-2. The hook of each interceptor calls the next interceptor.
-3. The hook of the terminal class at the end of the chain calls the support
-   function.
+The method, the function and each poll iterator call the operation hook
+`start_<operation>` on the first interceptor of the outbound chain. The hook of
+the terminal class at the end of the chain calls the support function.
 
 - `targets` is `workflow` or `client`, one per directive, because each target
   has its own chain and only a client function takes the RPC options.
-- `python` is the function in the SDK's `_support` module. Its first parameter
-  is the terminal interceptor that calls it. The arguments of the hook follow.
-- `sync="true"` makes the method and the hook a plain `def`. The terminal hook
-  calls the support function without `await`, so the support function is a plain
-  `def` too. Without `sync="true"`, the hook awaits it. A freestanding function
-  stays an `async def` either way, and `sync="true"` changes only its hook and
-  its support function.
+- `python` is the function in the SDK's `_support` module. It takes the terminal
+  interceptor that calls it, then the arguments of the hook.
+- With `sync="true"`, the method, the hook and the support function are a plain
+  `def`. A freestanding function stays an `async def`, and only its hook and its
+  support function change.
 - `rpc-options="false"` leaves `rpc_metadata` and `rpc_timeout` out of the
   method or function, its poll iterators, the support function and the hook. Use
   it when no RPC happens. Only `targets="client"` takes it.
@@ -975,7 +969,7 @@ resource %stream {
 }
 ```
 
-For the client target, nexgen generates this:
+nexgen generates this for the client target.
 
 ```python
 # The resource method
@@ -989,19 +983,18 @@ return _support.client_append(
 )
 ```
 
-The SDK writes these parts:
+The SDK writes these parts.
 
 - `client_outbound_interceptor(nexus_client)` and
-  `workflow_outbound_interceptor()` in the `_support` module. Each returns the
-  first interceptor of its outbound chain. nexgen calls them by these names.
-- The support functions. The `output_type` that a hook passes on is `None` when
-  an interceptor leaves it out.
-- One subclass of each generated terminal class. A support function reaches the
-  state of the SDK through it. One class can extend several terminal classes and
-  the SDK's public interceptor class. Every terminal class then comes before the
-  public interceptor class in the bases, and the subclass defines no hook of an
-  `@nexus.impl` operation. Otherwise the hook of the public class or of the
-  subclass runs in place of the support function, and no type error shows it.
+  `workflow_outbound_interceptor()` in the `_support` module, with these exact
+  names. Each returns the first interceptor of its outbound chain.
+- The support functions. `output_type` is `None` when an interceptor leaves it
+  out.
+- For each target, a class that extends its generated terminal classes, which
+  gives a support function the state of the SDK. In its bases, every terminal
+  class comes before the SDK's public interceptor class, and it defines no hook
+  of an `@nexus.impl` operation. Otherwise another hook runs in place of the
+  support function, and no type error shows it.
 
 nexgen refuses `@nexus.impl` on a method that has a WIT result, binds no
 operation, or shares its operation, on a Workflow operation with no
@@ -2922,9 +2915,8 @@ The method takes the items of that list parameter as positional arguments. See
 `@nexus.impl targets="<target>" python="<function>"`, with optional
 `sync="true"`, `rpc-options="false"` and `returns="<type>"`
 
-The method or function calls its operation hook on the outbound interceptor
-chain, and the SDK support function `python` implements the operation at the end
-of the chain. See
+The SDK support function `python` implements the operation at the end of the
+outbound interceptor chain. See
 [Method Implementations](#method-implementations).
 
 ---
