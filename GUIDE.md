@@ -938,15 +938,22 @@ async def publish(self, *records: BodyT) -> int: ...
 
 ### Method Implementations
 
-`@nexus.impl` makes a System Nexus resource method or function call an SDK
-support function, not its operation. The support function calls the operation
-hook of the outbound interceptors, and the SDK implements the operation at the
-end of the chain, so no Nexus call happens. The poll iterators of a method call
-the support function too. Only Python generates it.
+`@nexus.impl` names the SDK support function that implements the operation of a
+System Nexus resource method or function, so no Nexus call happens. Only Python
+generates it.
 
-- `targets` is `workflow` or `client`, one per directive, because the client
-  function also takes the Nexus client and the RPC options.
-- `python` is the function in the SDK's `_support` module.
+nexgen generates each step up to the support function:
+
+1. The method, the function and each poll iterator call the operation hook
+   `start_<operation>` on the first interceptor of the outbound chain.
+2. The hook of each interceptor calls the next interceptor.
+3. The hook of the terminal class at the end of the chain calls the support
+   function.
+
+- `targets` is `workflow` or `client`, one per directive, because each target
+  has its own chain and only a client function takes the RPC options.
+- `python` is the function in the SDK's `_support` module. Its first parameter
+  is the terminal interceptor that calls it. The arguments of the hook follow.
 - `sync="true"` makes the method and the hook a plain `def`.
 - `rpc-options="false"` leaves `rpc_metadata` and `rpc_timeout` out of the
   method or function, its poll iterators, the support function and the hook. Use
@@ -964,11 +971,37 @@ resource %stream {
 }
 ```
 
-nexgen refuses it on a method that has a WIT result, binds no operation, or
-shares its operation, on a Workflow operation with no `@nexus.api-omit`, and
-with a `returns` that isn't the operation output. A function with it must return
-a resource or have `@nexus.output-transform`, and can't have `@nexus.poll` or an
-operation that a method binds.
+For the client target, nexgen generates this:
+
+```python
+# The resource method
+_support.client_outbound_interceptor(self._nexus_client).start_append_records(
+    request, rpc_metadata=rpc_metadata, rpc_timeout=rpc_timeout
+)
+
+# The hook of the terminal class
+return _support.client_append(
+    self, request, rpc_metadata=rpc_metadata, rpc_timeout=rpc_timeout
+)
+```
+
+The SDK writes these parts:
+
+- `client_outbound_interceptor(nexus_client)` and
+  `workflow_outbound_interceptor()` in the `_support` module. Each returns the
+  first interceptor of its outbound chain. nexgen calls them by these names.
+- The support functions. The `output_type` that a hook passes on is `None` when
+  an interceptor leaves it out.
+- One subclass of each generated terminal class. A support function reaches the
+  state of the SDK through it. If the subclass also extends the SDK's public
+  interceptor class, the terminal class comes first in its bases. Otherwise the
+  hook of the public class runs, and it looks for a next interceptor.
+
+nexgen refuses `@nexus.impl` on a method that has a WIT result, binds no
+operation, or shares its operation, on a Workflow operation with no
+`@nexus.api-omit`, and with a `returns` that isn't the operation output. A
+function with it must return a resource or have `@nexus.output-transform`, and
+can't have `@nexus.poll` or an operation that a method binds.
 
 ### Edge Cases and Error Conditions
 
@@ -2883,8 +2916,9 @@ The method takes the items of that list parameter as positional arguments. See
 `@nexus.impl targets="<target>" python="<function>"`, with optional
 `sync="true"`, `rpc-options="false"` and `returns="<type>"`
 
-The method or function calls an SDK support function in place of its operation.
-See
+The method or function calls its operation hook on the outbound interceptor
+chain, and the SDK support function `python` implements the operation at the end
+of the chain. See
 [Method Implementations](#method-implementations).
 
 ---

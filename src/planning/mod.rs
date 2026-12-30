@@ -202,7 +202,8 @@ pub(crate) struct PlannedResourceMethod {
     pub(crate) implementations: BTreeMap<GenerationTarget, PlannedMethodImplementation>,
 }
 
-/// The method calls this support function, and the SDK implements its operation hook.
+/// The method calls its operation hook, and this support function implements the hook at the end of
+/// the interceptor chain.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct PlannedMethodImplementation {
     pub(crate) function: String,
