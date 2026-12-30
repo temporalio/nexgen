@@ -6932,7 +6932,7 @@ fn impl_hook_takes_output_type(operation: &RenderedOperation<'_>, hook: &ImplHoo
 
 /// A hook calls the next interceptor. The terminal hook calls the support function, which is the
 /// implementation, and passes itself so that the function reaches the state of the SDK's class.
-fn render_system_nexus_impl_hooks(
+fn render_system_nexus_impl_hook(
     output: &mut String,
     operation: &RenderedOperation<'_>,
     hook: &ImplHook<'_>,
@@ -7021,7 +7021,7 @@ fn render_system_nexus_client_interceptor(
     output.push_str("    @abc.abstractmethod\n    def _next_system_nexus_interceptor(\n        self,\n    ) -> _SystemNexusClientOutboundInterceptorBase:\n        ...\n");
     for (service, operation) in &operations {
         if let Some(implementation) = operation_implementation(service, operation, client) {
-            render_system_nexus_impl_hooks(&mut output, operation, &implementation, client, false);
+            render_system_nexus_impl_hook(&mut output, operation, &implementation, client, false);
             continue;
         }
         render_system_nexus_client_hook_signature(&mut output, operation);
@@ -7038,7 +7038,7 @@ fn render_system_nexus_client_interceptor(
     }
     for (service, operation) in &operations {
         if let Some(implementation) = operation_implementation(service, operation, client) {
-            render_system_nexus_impl_hooks(&mut output, operation, &implementation, client, true);
+            render_system_nexus_impl_hook(&mut output, operation, &implementation, client, true);
             continue;
         }
         render_system_nexus_client_hook_signature(&mut output, operation);
@@ -7161,7 +7161,7 @@ fn render_system_nexus_interceptor(
         if let Some(implementation) =
             operation_implementation(service, operation, GenerationTarget::Workflow)
         {
-            render_system_nexus_impl_hooks(
+            render_system_nexus_impl_hook(
                 &mut output,
                 operation,
                 &implementation,
@@ -7200,7 +7200,7 @@ fn render_system_nexus_interceptor(
         if let Some(implementation) =
             operation_implementation(service, operation, GenerationTarget::Workflow)
         {
-            render_system_nexus_impl_hooks(
+            render_system_nexus_impl_hook(
                 &mut output,
                 operation,
                 &implementation,

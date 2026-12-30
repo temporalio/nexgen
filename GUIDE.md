@@ -954,7 +954,11 @@ nexgen generates each step up to the support function:
   has its own chain and only a client function takes the RPC options.
 - `python` is the function in the SDK's `_support` module. Its first parameter
   is the terminal interceptor that calls it. The arguments of the hook follow.
-- `sync="true"` makes the method and the hook a plain `def`.
+- `sync="true"` makes the method and the hook a plain `def`. The terminal hook
+  calls the support function without `await`, so the support function is a plain
+  `def` too. Without `sync="true"`, the hook awaits it. A freestanding function
+  stays an `async def` either way, and `sync="true"` changes only its hook and
+  its support function.
 - `rpc-options="false"` leaves `rpc_metadata` and `rpc_timeout` out of the
   method or function, its poll iterators, the support function and the hook. Use
   it when no RPC happens. Only `targets="client"` takes it.
@@ -993,9 +997,11 @@ The SDK writes these parts:
 - The support functions. The `output_type` that a hook passes on is `None` when
   an interceptor leaves it out.
 - One subclass of each generated terminal class. A support function reaches the
-  state of the SDK through it. If the subclass also extends the SDK's public
-  interceptor class, the terminal class comes first in its bases. Otherwise the
-  hook of the public class runs, and it looks for a next interceptor.
+  state of the SDK through it. One class can extend several terminal classes and
+  the SDK's public interceptor class. Every terminal class then comes before the
+  public interceptor class in the bases, and the subclass defines no hook of an
+  `@nexus.impl` operation. Otherwise the hook of the public class or of the
+  subclass runs in place of the support function, and no type error shows it.
 
 nexgen refuses `@nexus.impl` on a method that has a WIT result, binds no
 operation, or shares its operation, on a Workflow operation with no
