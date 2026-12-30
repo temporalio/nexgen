@@ -6988,7 +6988,8 @@ def _first_system_nexus_interceptor(
 ) -> _SystemNexusClientOutboundInterceptorBase:
     """Return the first interceptor of the client's outbound chain."""
     # `NexusClient` is abstract and has no `_client`, so this step is untyped.
-    return typing.cast(typing.Any, nexus_client)._client._impl
+    client: temporalio.client.Client = typing.cast(typing.Any, nexus_client)._client
+    return client._impl
 "#;
 
 // Only a call imports the Workflow module, because a service can delay that import.
