@@ -18,7 +18,6 @@ import temporalio.nexus.system
 if typing.TYPE_CHECKING:
     import temporalio.activity
     import temporalio.client
-    import temporalio.worker
     from temporalio.client._impl import _ClientImpl
     from temporalio.nexus.system.stream_service.client._system_nexus_interceptor import (
         _SystemNexusClientOutboundInterceptorTerminal as _ClientTerminal,
@@ -40,7 +39,7 @@ if typing.TYPE_CHECKING:
     from temporalio.nexus.system.stream_service.workflow._system_nexus_interceptor import (
         _SystemNexusWorkflowOutboundInterceptorTerminal as _WorkflowTerminal,
     )
-    from temporalio.worker._workflow_instance import _WorkflowOutboundImpl
+    from temporalio.worker import WorkflowOutboundInterceptor
     from temporalio.worker._workflow_streams import _WorkflowStreams
 
 _BodyT = typing.TypeVar("_BodyT")
@@ -217,78 +216,76 @@ def client_outbound_interceptor(
     return client._impl
 
 
-def workflow_outbound_interceptor() -> "temporalio.worker.WorkflowOutboundInterceptor":
-    """Return the first interceptor of the current Workflow's outbound chain."""
+def workflow_outbound_interceptor() -> "WorkflowOutboundInterceptor":
+    """Return the first interceptor of the running Workflow's outbound chain."""
     from temporalio.workflow import _Runtime
 
     return _Runtime.current().workflow_outbound_interceptor()
 
 
-# The Stream support functions implement the hooks at the end of the outbound chain. The
-# generated terminal class passes itself, and the SDK has one subclass of it per target.
+# The Stream support functions implement the Stream calls at the end of the outbound
+# chain. The generated terminal class passes itself, so that they reach the client or the
+# Workflow run of the call.
 
 
-def _client_impl(interceptor: "_ClientTerminal") -> "_ClientImpl":
-    return typing.cast("_ClientImpl", interceptor)
+def _client_impl(terminal: "_ClientTerminal") -> "_ClientImpl":
+    from temporalio.client._impl import _ClientImpl
+
+    if not isinstance(terminal, _ClientImpl):
+        raise TypeError(
+            "A client Stream call must end at the SDK's _ClientImpl, not at "
+            f"{type(terminal).__name__}"
+        )
+    return terminal
 
 
-def _workflow_streams(interceptor: "_WorkflowTerminal") -> "_WorkflowStreams":
-    return typing.cast("_WorkflowOutboundImpl", interceptor)._instance._streams
+def _workflow_streams(terminal: "_WorkflowTerminal") -> "_WorkflowStreams":
+    from temporalio.worker._workflow_instance import _WorkflowOutboundImpl
 
-
-def workflow_append_records(
-    interceptor: "_WorkflowTerminal", request: "AppendRecordsRequest[typing.Any]"
-) -> None:
-    _workflow_streams(interceptor).append(request)
-
-
-async def workflow_flush_stream(
-    interceptor: "_WorkflowTerminal", request: "FlushStreamRequest[typing.Any]"
-) -> "FlushStreamResponse":
-    return await _workflow_streams(interceptor).flush(request)
+    if not isinstance(terminal, _WorkflowOutboundImpl):
+        raise TypeError(
+            "A Workflow Stream call must end at the SDK's _WorkflowOutboundImpl, not at "
+            f"{type(terminal).__name__}"
+        )
+    return terminal._instance._streams
 
 
 async def workflow_create_stream(
-    interceptor: "_WorkflowTerminal",
+    terminal: "_WorkflowTerminal",
     request: "CreateStreamRequest[typing.Any]",
     output_type: "type[CreateStreamResult[typing.Any]] | None",
 ) -> "CreateStreamResult[typing.Any]":
-    return await _workflow_streams(interceptor).create(request, output_type)
+    return await _workflow_streams(terminal).create(request, output_type)
+
+
+def workflow_append_records(
+    terminal: "_WorkflowTerminal", request: "AppendRecordsRequest[typing.Any]"
+) -> None:
+    _workflow_streams(terminal).append(request)
+
+
+async def workflow_flush_stream(
+    terminal: "_WorkflowTerminal", request: "FlushStreamRequest[typing.Any]"
+) -> "FlushStreamResponse":
+    return await _workflow_streams(terminal).flush(request)
 
 
 async def workflow_read_records(
-    interceptor: "_WorkflowTerminal",
-    request: "ReadRecordsRequest[typing.Any]",
-    output_type: "type[ReadRecordsResponse[typing.Any]] | None",
+    _terminal: "_WorkflowTerminal",
+    _request: "ReadRecordsRequest[typing.Any]",
+    _output_type: "type[ReadRecordsResponse[typing.Any]] | None",
 ) -> "ReadRecordsResponse[typing.Any]":
-    del interceptor, request, output_type
     raise NotImplementedError("Workflow code can't read a Stream yet")
 
 
 async def workflow_describe_stream(
-    interceptor: "_WorkflowTerminal", request: "DescribeStreamRequest[typing.Any]"
+    terminal: "_WorkflowTerminal", request: "DescribeStreamRequest[typing.Any]"
 ) -> "DescribeStreamResponse":
-    return await _workflow_streams(interceptor).describe(request)
-
-
-def client_append_records(
-    interceptor: "_ClientTerminal",
-    request: "AppendRecordsRequest[typing.Any]",
-    *,
-    rpc_metadata: collections.abc.Mapping[str, str | bytes] | None,
-    rpc_timeout: timedelta | None,
-) -> None:
-    _client_impl(interceptor)._stream_appends.append(request, rpc_metadata, rpc_timeout)
-
-
-async def client_flush_stream(
-    interceptor: "_ClientTerminal", request: "FlushStreamRequest[typing.Any]"
-) -> "FlushStreamResponse":
-    return await _client_impl(interceptor)._stream_appends.flush(request)
+    return await _workflow_streams(terminal).describe(request)
 
 
 async def client_create_stream(
-    interceptor: "_ClientTerminal",
+    terminal: "_ClientTerminal",
     request: "CreateStreamRequest[typing.Any]",
     output_type: "type[CreateStreamResult[typing.Any]] | None",
     *,
@@ -297,17 +294,30 @@ async def client_create_stream(
 ) -> "CreateStreamResult[typing.Any]":
     from temporalio.client._stream_store import _client_create_stream
 
+    client = _client_impl(terminal)._client
     return await _client_create_stream(
-        _client_impl(interceptor)._client,
-        request,
-        output_type,
-        rpc_metadata,
-        rpc_timeout,
+        client, request, output_type, rpc_metadata, rpc_timeout
     )
 
 
+def client_append_records(
+    terminal: "_ClientTerminal",
+    request: "AppendRecordsRequest[typing.Any]",
+    *,
+    rpc_metadata: collections.abc.Mapping[str, str | bytes] | None,
+    rpc_timeout: timedelta | None,
+) -> None:
+    _client_impl(terminal)._stream_appends.append(request, rpc_metadata, rpc_timeout)
+
+
+async def client_flush_stream(
+    terminal: "_ClientTerminal", request: "FlushStreamRequest[typing.Any]"
+) -> "FlushStreamResponse":
+    return await _client_impl(terminal)._stream_appends.flush(request)
+
+
 async def client_read_records(
-    interceptor: "_ClientTerminal",
+    terminal: "_ClientTerminal",
     request: "ReadRecordsRequest[typing.Any]",
     output_type: "type[ReadRecordsResponse[typing.Any]] | None",
     *,
@@ -316,17 +326,14 @@ async def client_read_records(
 ) -> "ReadRecordsResponse[typing.Any]":
     from temporalio.client._stream_store import _client_read_records
 
+    client = _client_impl(terminal)._client
     return await _client_read_records(
-        _client_impl(interceptor)._client,
-        request,
-        output_type,
-        rpc_metadata,
-        rpc_timeout,
+        client, request, output_type, rpc_metadata, rpc_timeout
     )
 
 
 async def client_describe_stream(
-    interceptor: "_ClientTerminal",
+    terminal: "_ClientTerminal",
     request: "DescribeStreamRequest[typing.Any]",
     *,
     rpc_metadata: collections.abc.Mapping[str, str | bytes] | None,
@@ -334,9 +341,8 @@ async def client_describe_stream(
 ) -> "DescribeStreamResponse":
     from temporalio.client._stream_store import _client_describe_stream
 
-    return await _client_describe_stream(
-        _client_impl(interceptor)._client, request, rpc_metadata, rpc_timeout
-    )
+    client = _client_impl(terminal)._client
+    return await _client_describe_stream(client, request, rpc_metadata, rpc_timeout)
 
 
 def retry_policy_from_proto(
