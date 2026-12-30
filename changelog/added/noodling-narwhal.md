@@ -1,0 +1,1 @@
+`@nexus.impl` takes `python-returns-items="<field>"` on a resource method. The method and its interceptor hook then return an `ItemIterator` of the items in that list field, an async iterator that also has `aclose`.

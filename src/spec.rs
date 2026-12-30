@@ -813,6 +813,9 @@ pub struct MethodImplementationSpec<F: TypeFamily = AuthoredFamily> {
     pub rpc_options: bool,
     /// None returns nothing.
     pub returns: Option<ResourceResultSpec<F>>,
+    /// The list field of the operation output whose items the method returns an iterator of. It
+    /// excludes `returns`.
+    pub returns_items: F::Text,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -890,6 +893,7 @@ impl<F: TypeFamily> ResourceMethodSpec<F> {
                     returns: implementation
                         .returns
                         .map(|returns| returns.map_names_with(map)),
+                    returns_items: map.map_text(implementation.returns_items),
                 })
                 .collect(),
         }

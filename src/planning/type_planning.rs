@@ -323,6 +323,7 @@ fn collect_symbol_module_import(
         .insert(symbol.local_name().to_string());
 }
 
+use super::resource_resolution::{ResolvedResourceMethodSpec, output_item_record};
 use super::*;
 use crate::spec::{
     FunctionTypeDescriptorSpec, OperationImplementationSpec, OperationOutputTransformSpec,
@@ -889,6 +890,10 @@ impl<'a> TypePlanningContext<'a> {
                                 returns: implementation.returns.as_ref().map(|returns| {
                                     self.planned_resource_method_result(service, returns)
                                 }),
+                                returns_items: implementation
+                                    .returns_items
+                                    .value()
+                                    .map(|field| self.planned_item(service, method, field)),
                             };
                             Some(
                                 implementation
@@ -916,6 +921,37 @@ impl<'a> TypePlanningContext<'a> {
             methods,
             close: resource.close.clone(),
         })
+    }
+
+    /// The items of the output field `field`, which resolution has checked.
+    fn planned_item(
+        &mut self,
+        service: &ServiceSpec<OperationLoweredFamily>,
+        method: &ResolvedResourceMethodSpec,
+        field: &str,
+    ) -> PlannedImplementationItem {
+        let ResolvedResourceMethodBinding::Operation { operation_name, .. } = &method.binding
+        else {
+            panic!("a method with `@nexus.impl` should bind an operation");
+        };
+        let record = service
+            .operation(operation_name.as_str())
+            .and_then(|operation| output_item_record(&self.spec, operation, field))
+            .expect("the items field should be a list of records");
+        let item = TypeSpec::Record(Symbol::new(record.full_name.clone()));
+        let type_parameters = self
+            .spec
+            .type_parameters_through_protos(&item)
+            .into_iter()
+            .map(|usage| usage.parameter.name)
+            .collect();
+        let PlannedType::Record(record) = self.planned_type_from_authored(&item) else {
+            panic!("the items should be records");
+        };
+        PlannedImplementationItem {
+            model_name: record.model_name,
+            type_parameters,
+        }
     }
 
     fn planned_resource_method_result(

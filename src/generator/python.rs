@@ -13,11 +13,12 @@ use crate::generator::{
 use crate::language::Language;
 use crate::nexgen_config::GenerationTarget;
 use crate::planning::{
-    PlannedFamily, PlannedMethodImplementation, PlannedOperationResourceFieldBinding,
-    PlannedOperationResourceReturn, PlannedProtoType, PlannedProtoTypeInfo, PlannedRecordType,
-    PlannedResource, PlannedResourceField, PlannedResourceHolder, PlannedResourceMethod,
-    PlannedResourceMethodBindingSpec, PlannedResourceMethodResult, PlannedResourceMethodResultKind,
-    PlannedSpec, PlannedType, flattened_list_field, message_model_name, operation_input_model,
+    PlannedFamily, PlannedImplementationItem, PlannedMethodImplementation,
+    PlannedOperationResourceFieldBinding, PlannedOperationResourceReturn, PlannedProtoType,
+    PlannedProtoTypeInfo, PlannedRecordType, PlannedResource, PlannedResourceField,
+    PlannedResourceHolder, PlannedResourceMethod, PlannedResourceMethodBindingSpec,
+    PlannedResourceMethodResult, PlannedResourceMethodResultKind, PlannedSpec, PlannedType,
+    flattened_list_field, message_model_name, operation_input_model,
     operation_output_direct_result,
 };
 use crate::planning::{
@@ -922,6 +923,18 @@ impl<'a> ApiPlanner<'a> {
                 "_poll.py",
                 source,
                 GeneratedFileOrigin::fixed("generated Python poll iterator"),
+            )?;
+        }
+        if let Some(source) = render_item_iterator_module(
+            services,
+            &targets,
+            &operation_model_names,
+            &resource_names,
+        )? {
+            files.insert(
+                "_item_iterator.py",
+                source,
+                GeneratedFileOrigin::fixed("generated Python item iterator"),
             )?;
         }
         if !definition_services.is_empty() {
@@ -1939,6 +1952,9 @@ impl<'a> ApiPlanner<'a> {
         } else {
             ".."
         };
+        if body.contains("-> ItemIterator[") {
+            render_item_iterator_import(&mut output, shared);
+        }
         render_poll_iterator_import(&mut output, &body, &format!("{shared}_poll"));
         render_resource_context_manager_import(
             &mut output,
@@ -2148,9 +2164,13 @@ impl<'a> ApiPlanner<'a> {
         let implementation = method.implementations.get(&target);
         // A method returns what its operation returns, so an output transform changes its type.
         let result_annotation = match (bound_operation, implementation) {
-            (_, Some(implementation)) => {
-                self.python_resource_result_annotation(implementation.returns.as_ref())
-            }
+            (_, Some(implementation)) => match &implementation.returns_items {
+                Some(item) => format!(
+                    "ItemIterator[{}]",
+                    python_type_annotation_with_arguments(&item.model_name, &item.type_parameters)
+                ),
+                None => self.python_resource_result_annotation(implementation.returns.as_ref()),
+            },
             (Some(operation), None) if operation.output_transform_expr.is_some() => {
                 operation_result_annotation(operation)
             }
@@ -4428,15 +4448,27 @@ struct RenderedOperation<'a> {
 impl RenderedOperation<'_> {
     /// The data converter decodes a generic output with the runtime types in `output_type`.
     fn output_type_expr_for(&self, receiver: &str) -> String {
-        if !self
-            .output_record_type_parameters
+        self.runtime_type_expr(
+            &self.output_type_expr,
+            &self.output_record_type_parameters,
+            receiver,
+        )
+    }
+
+    /// The model `type_expr` with the runtime types of its `type_parameters`.
+    fn runtime_type_expr(
+        &self,
+        type_expr: &str,
+        type_parameters: &[String],
+        receiver: &str,
+    ) -> String {
+        if !type_parameters
             .iter()
             .any(|name| self.runtime_type_arguments.contains(name))
         {
-            return self.output_type_expr.clone();
+            return type_expr.to_string();
         }
-        let arguments = self
-            .output_record_type_parameters
+        let arguments = type_parameters
             .iter()
             .map(|name| {
                 if self.runtime_type_arguments.contains(name) {
@@ -4446,7 +4478,7 @@ impl RenderedOperation<'_> {
                 }
             })
             .collect::<Vec<_>>();
-        python_type_annotation_with_arguments(&self.output_type_expr, &arguments)
+        python_type_annotation_with_arguments(type_expr, &arguments)
     }
 
     fn runtime_result_type(&self, receiver: &str) -> Option<String> {
@@ -5667,6 +5699,13 @@ fn requires_support_import(body: &str, sourced_support_import: bool) -> bool {
     sourced_support_import || body.contains("_support.")
 }
 
+/// Imports the shared `ItemIterator`, from the package of the models at `package`.
+fn render_item_iterator_import(output: &mut String, package: &str) {
+    output.push_str("from ");
+    output.push_str(package);
+    output.push_str("_item_iterator import ItemIterator\n");
+}
+
 /// Imports the shared `PollIterator`, when the body has an item iterator.
 fn render_poll_iterator_import(output: &mut String, body: &str, module: &str) {
     if body.contains("PollIterator(") {
@@ -6856,6 +6895,16 @@ struct ImplHook<'a> {
     sync: bool,
     rpc_options: bool,
     returns_output: bool,
+    /// The hook returns an iterator of these items.
+    returns_items: Option<&'a PlannedImplementationItem>,
+}
+
+/// The item model as an interceptor sees it, with `typing.Any` for each type argument.
+fn system_nexus_item_type_expr(item: &PlannedImplementationItem) -> String {
+    python_type_annotation_with_arguments(
+        &format!("models.{}", item.model_name),
+        &vec!["typing.Any".to_string(); item.type_parameters.len()],
+    )
 }
 
 /// The `@nexus.impl` of the operation's function, or of the one method that binds it, in
@@ -6871,6 +6920,7 @@ fn operation_implementation<'a>(
             sync: implementation.sync,
             rpc_options: implementation.rpc_options,
             returns_output: !operation.output_none,
+            returns_items: None,
         });
     }
     service
@@ -6889,14 +6939,15 @@ fn operation_implementation<'a>(
                         sync: implementation.sync,
                         rpc_options: implementation.rpc_options,
                         returns_output: implementation.returns.is_some(),
+                        returns_items: implementation.returns_items.as_ref(),
                     })
             }
             _ => None,
         })
 }
 
-/// An impl hook takes the request and returns what the impl returns, with no Nexus handle. A
-/// generic output also takes its runtime type, as the other hooks do.
+/// An impl hook takes the request and returns what the impl returns, with no Nexus handle. For a
+/// generic output or a generic item, it also takes the runtime type, as the other hooks do.
 fn render_system_nexus_impl_hook_signature(
     output: &mut String,
     operation: &RenderedOperation<'_>,
@@ -6912,10 +6963,10 @@ fn render_system_nexus_impl_hook_signature(
     output.push_str("(\n        self,\n        request: ");
     output.push_str(&system_nexus_input_type_expr(operation));
     output.push_str(",\n");
-    if impl_hook_takes_output_type(operation, hook) {
-        output.push_str("        output_type: type[");
-        output.push_str(&system_nexus_type_expr(&operation.descriptor_output_ref));
-        output.push_str("] | None = None,\n");
+    if let Some((name, type_expr)) = impl_hook_runtime_type(operation, hook) {
+        output.push_str(&format!(
+            "        {name}: type[{type_expr}] | None = None,\n"
+        ));
     }
     if target == GenerationTarget::Client && hook.rpc_options {
         output.push_str("        *,\n");
@@ -6929,7 +6980,11 @@ fn render_system_nexus_impl_hook_signature(
     }
     output.push_str("    ) -> ");
     // Resolution leaves only the operation output in `returns`.
-    if hook.returns_output {
+    if let Some(item) = hook.returns_items {
+        output.push_str("ItemIterator[");
+        output.push_str(&system_nexus_item_type_expr(item));
+        output.push(']');
+    } else if hook.returns_output {
         output.push_str(&system_nexus_type_expr(&operation.descriptor_output_ref));
     } else {
         output.push_str("None");
@@ -6937,8 +6992,21 @@ fn render_system_nexus_impl_hook_signature(
     output.push_str(":\n");
 }
 
-fn impl_hook_takes_output_type(operation: &RenderedOperation<'_>, hook: &ImplHook<'_>) -> bool {
-    hook.returns_output && system_nexus_generic_output(operation)
+/// The parameter that takes the runtime type, and the type that it is for.
+fn impl_hook_runtime_type(
+    operation: &RenderedOperation<'_>,
+    hook: &ImplHook<'_>,
+) -> Option<(&'static str, String)> {
+    match hook.returns_items {
+        Some(item) => (!item.type_parameters.is_empty())
+            .then(|| ("item_type", system_nexus_item_type_expr(item))),
+        None => (hook.returns_output && system_nexus_generic_output(operation)).then(|| {
+            (
+                "output_type",
+                system_nexus_type_expr(&operation.descriptor_output_ref),
+            )
+        }),
+    }
 }
 
 /// A hook calls the next interceptor. The terminal hook calls the support function, which is the
@@ -6968,8 +7036,9 @@ fn render_system_nexus_impl_hook(
         output.push_str(&operation.attr_name);
         output.push_str("(request");
     }
-    if impl_hook_takes_output_type(operation, hook) {
-        output.push_str(", output_type");
+    if let Some((name, _)) = impl_hook_runtime_type(operation, hook) {
+        output.push_str(", ");
+        output.push_str(name);
     }
     output.push_str(if target == GenerationTarget::Client && hook.rpc_options {
         ", rpc_metadata=rpc_metadata, rpc_timeout=rpc_timeout)\n"
@@ -7002,6 +7071,16 @@ def _first_system_nexus_interceptor() -> _SystemNexusWorkflowOutboundInterceptor
     return _Runtime.current().workflow_outbound_interceptor()
 "#;
 
+/// Whether a method of `target`, and so its hook, returns an `ItemIterator`.
+fn returns_item_iterators(services: &[RenderedService<'_>], target: GenerationTarget) -> bool {
+    services
+        .iter()
+        .flat_map(|service| &service.resources)
+        .flat_map(|resource| &resource.methods)
+        .filter_map(|method| method.implementations.get(&target))
+        .any(|implementation| implementation.returns_items.is_some())
+}
+
 /// Client hooks preserve the SDK's input envelope and handle contract. The
 /// terminal bypasses generic Nexus interception without rebuilding the input.
 fn render_system_nexus_client_interceptor(
@@ -7033,6 +7112,9 @@ fn render_system_nexus_client_interceptor(
     output.push_str("\n\nimport abc\nimport typing\n\n");
     render_support_import(&mut output, "", support_package, implemented);
     output.push_str("from .. import models\n");
+    if returns_item_iterators(services, client) {
+        render_item_iterator_import(&mut output, "..");
+    }
     if implemented || dispatched {
         output.push_str("\nif typing.TYPE_CHECKING:\n");
     }
@@ -7182,6 +7264,9 @@ fn render_system_nexus_interceptor(
     output.push_str("from ");
     output.push_str(shared);
     output.push_str(" import models\n");
+    if returns_item_iterators(services, GenerationTarget::Workflow) {
+        render_item_iterator_import(&mut output, shared);
+    }
     let dispatched = operations.iter().any(|(service, operation)| {
         operation_implementation(service, operation, GenerationTarget::Workflow).is_none()
     });
@@ -8018,24 +8103,103 @@ fn render_poll_iterator_module(
     else {
         return Ok(None);
     };
-    // The modules of the package import the iterator next to the models and resources.
-    if let Some(name) = model_names
-        .iter()
-        .chain(resource_names)
-        .find(|name| *name == "PollIterator")
-    {
-        return Err(Error::GeneratedNameConflict {
-            language: Language::Python,
-            name: name.clone(),
-            generated_by: format!("the item iterator of poll `{}`", operation.name),
-            conflicting_declaration: "a model or resource of the package".to_string(),
-        });
-    }
+    validate_iterator_name(
+        "PollIterator",
+        format!("the item iterator of poll `{}`", operation.name),
+        model_names,
+        resource_names,
+    )?;
     let mut source = String::new();
     render_generated_file_header(&mut source);
     source.push_str(PYTHON_POLL_ITERATOR);
     Ok(Some(source))
 }
+
+/// The modules of the package import an iterator next to the models and resources, so none of them
+/// can have its name.
+fn validate_iterator_name(
+    iterator: &str,
+    generated_by: String,
+    model_names: &[String],
+    resource_names: &[String],
+) -> Result<()> {
+    if model_names
+        .iter()
+        .chain(resource_names)
+        .any(|name| name == iterator)
+    {
+        return Err(Error::GeneratedNameConflict {
+            language: Language::Python,
+            name: iterator.to_string(),
+            generated_by,
+            conflicting_declaration: "a model or resource of the package".to_string(),
+        });
+    }
+    Ok(())
+}
+
+/// The `_item_iterator.py` module next to the models, when a method of any target returns an
+/// `ItemIterator`.
+fn render_item_iterator_module(
+    services: &[RenderedService<'_>],
+    targets: &[GenerationTarget],
+    model_names: &[String],
+    resource_names: &[String],
+) -> Result<Option<String>> {
+    let Some((resource, method)) = services
+        .iter()
+        .flat_map(|service| &service.resources)
+        .flat_map(|resource| {
+            resource
+                .methods
+                .iter()
+                .map(move |method| (resource, method))
+        })
+        .find(|(_, method)| {
+            targets
+                .iter()
+                .filter_map(|target| method.implementations.get(target))
+                .any(|implementation| implementation.returns_items.is_some())
+        })
+    else {
+        return Ok(None);
+    };
+    validate_iterator_name(
+        "ItemIterator",
+        format!(
+            "the iterator of resource method `{}.{}`",
+            resource.type_name, method.name
+        ),
+        model_names,
+        resource_names,
+    )?;
+    let mut source = String::new();
+    render_generated_file_header(&mut source);
+    source.push_str(PYTHON_ITEM_ITERATOR);
+    Ok(Some(source))
+}
+
+/// The iterator that an SDK support function returns. `AsyncIterator` has no `aclose`. Python 3.11
+/// and early 3.12 releases refuse a protocol that inherits from `AsyncIterator`, so it declares the
+/// methods.
+const PYTHON_ITEM_ITERATOR: &str = r#"
+import collections.abc
+import typing
+
+_ItemT_co = typing.TypeVar("_ItemT_co", covariant=True)
+
+
+class ItemIterator(typing.Protocol[_ItemT_co]):
+    """An async iterator of items that a caller can close."""
+
+    def __aiter__(self) -> collections.abc.AsyncIterator[_ItemT_co]: ...
+
+    def __anext__(self) -> collections.abc.Awaitable[_ItemT_co]: ...
+
+    def aclose(self) -> collections.abc.Awaitable[None]:
+        """End the iteration."""
+        ...
+"#;
 
 /// The item iterator of a poll, which every target of the package imports from one module.
 const PYTHON_POLL_ITERATOR: &str = r#"
@@ -9169,12 +9333,17 @@ fn function_hook_call(
     })
 }
 
-/// The runtime type that a hook decodes a generic output with.
+/// The runtime type that a hook decodes a generic output or a generic item with.
 fn hook_output_type(
     operation: &RenderedOperation<'_>,
     implementation: &PlannedMethodImplementation,
     receiver: &str,
 ) -> Option<String> {
+    if let Some(item) = &implementation.returns_items {
+        return (!item.type_parameters.is_empty()).then(|| {
+            operation.runtime_type_expr(&item.model_name, &item.type_parameters, receiver)
+        });
+    }
     (implementation.returns.is_some() && system_nexus_generic_output(operation))
         .then(|| operation.output_type_expr_for(receiver))
 }

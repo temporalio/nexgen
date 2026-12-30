@@ -3067,12 +3067,32 @@ fn build_resource_method_impls(
                     build_resource_result(resolve, &Type::Id(*type_id), path, context, language)
                 })
                 .transpose()?;
+            let returns_items = directive_prefixed_language_string(directive, "returns-items");
+            if !returns_items.is_empty() && returns.is_some() {
+                return Err(impl_directive_error(
+                    path,
+                    context,
+                    "takes `returns` or `python-returns-items`, not both, because the method \
+                     returns the operation output or an iterator of its items"
+                        .to_string(),
+                ));
+            }
+            if !returns_items.is_empty() && !implementation.sync {
+                return Err(impl_directive_error(
+                    path,
+                    context,
+                    "needs `sync=\"true\"` with `python-returns-items`, because the method returns \
+                     the iterator and awaits nothing"
+                        .to_string(),
+                ));
+            }
             Ok(MethodImplementationSpec {
                 function: implementation.function,
                 targets: implementation.targets,
                 sync: implementation.sync,
                 rpc_options: implementation.rpc_options,
                 returns,
+                returns_items,
             })
         })
         .collect()
@@ -3092,6 +3112,13 @@ fn build_operation_impls(
                     context,
                     "returns the operation output on a function, so leave `returns` out"
                         .to_string(),
+                ));
+            }
+            if !directive_prefixed_language_string(directive, "returns-items").is_empty() {
+                return Err(impl_directive_error(
+                    path,
+                    context,
+                    "takes `python-returns-items` only on a resource method".to_string(),
                 ));
             }
             Ok(implementation)

@@ -956,6 +956,14 @@ The poll iterators of a method call the hook too. Only Python generates it.
 - `returns` is the WIT type that a method returns, and it must be the operation
   output. Without it, the method returns `None`. A function returns its
   operation output, so it takes no `returns`.
+- `python-returns-items="<field>"` makes a method and its hook return an
+  `ItemIterator` of the items of `<field>`, a list of records in the operation
+  output. `ItemIterator` is a generated protocol for an async iterator with
+  `aclose`, which ends the iteration. The argument needs `sync="true"`, because
+  the method awaits nothing, and it can't be combined with `returns`. For a
+  generic item, the support function and the hook also take `item_type`. A
+  `@nexus.poll` on the operation awaits one page at a time, so limit it to the
+  other target with `targets`.
 
 ```wit
 resource %stream {
@@ -971,6 +979,10 @@ shares its operation, on a Workflow operation with no `@nexus.api-omit`, and
 with a `returns` that isn't the operation output. A function with it must return
 a resource or have `@nexus.output-transform`, and can't have `@nexus.poll` or an
 operation that a method binds.
+
+nexgen refuses `python-returns-items` on a freestanding function, and with a
+field that isn't a list of records in the operation output. It also refuses a
+package with a model or resource called `ItemIterator`.
 
 For each target, one class of the SDK extends the generated terminal classes. In
 its bases, they come before the SDK's public interceptor class, and it defines
@@ -2890,7 +2902,8 @@ The method takes the items of that list parameter as positional arguments. See
 
 **Placement:** Resource method or freestanding function **Syntax:**
 `@nexus.impl targets="<target>" python="<function>"`, with optional
-`sync="true"`, `rpc-options="false"` and `returns="<type>"`
+`sync="true"`, `rpc-options="false"`, `returns="<type>"` and
+`python-returns-items="<field>"`
 
 The SDK support function `python` implements the operation. See
 [Method Implementations](#method-implementations).
@@ -3076,7 +3089,7 @@ resource method that binds the operation. Each page is the call of the Workflow
 method, so the loop uses no clock, sleep or thread. Without `targets`, every
 target that has the method gets them, and `targets="client"` keeps them out of
 Workflow code. With `targets="client"`, the Workflow `<method>` stays the one
-call.
+call, or returns the iterator of its `python-returns-items`.
 
 The [catalog fixture](advanced/samples/inputs/page-poll.wit) puts the next
 request in each page. Its helper returns `None` when that request is absent.
@@ -3105,13 +3118,13 @@ list field `<field>` of each response. It returns a `PollIterator`, whose
 - After a page's last item, it is the page helper's request. It is `None` when
   the page helper returns `None`.
 
-Streams read after an opaque offset. Their resume helper passes the Record's
-offset unchanged.
+When a service reads after an offset, its resume helper passes the item's
+offset.
 
 ```wit
-/// @nexus.poll python="next_read_request" items="records"
+/// @nexus.poll python="next_read_request" items="events"
 ///   python-resume="resume_read_request"
-read-records: func(request: read-records-request) -> read-records-response;
+read-events: func(request: read-events-request) -> read-events-response;
 ```
 
 ```python
@@ -3120,11 +3133,7 @@ def resume_read_request(request, item):
 ```
 
 To resume, pass the fields of a saved `next_request` to the item iterator. A
-resource method's iterator takes only the method's parameters, such as
-`after_offset` of the Stream's `read`.
-
-The Python SDK’s Stream continuation and resume helpers are in
-[its support module](advanced/sdk/python/temporalio/nexus/system/_support.py).
+resource method's iterator takes only the method's parameters.
 
 - On the client extension, `iter_<name>` yields pages, and `iter_<name>_items`
   yields the items in them. On a resource method, `<method>` yields the items,
