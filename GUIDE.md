@@ -938,21 +938,18 @@ async def publish(self, *records: BodyT) -> int: ...
 
 ### Method Implementations
 
-`@nexus.impl` gives a System Nexus resource method or function an SDK support
-function that implements its operation, so no Nexus call happens. Only Python
-generates it.
+`@nexus.impl` makes a System Nexus resource method or function call the
+operation hook `start_<operation>` on the first interceptor of the outbound
+chain, not its operation. The generated hook at the end of the chain calls an
+SDK support function, which implements the operation, so no Nexus call happens.
+The poll iterators of a method call the hook too. Only Python generates it.
 
-The method, the function and each poll iterator call the operation hook
-`start_<operation>` on the first interceptor of the outbound chain. The hook of
-the terminal class at the end of the chain calls the support function.
-
-- `targets` is `workflow` or `client`, one per directive, because each target
-  has its own chain and only a client function takes the RPC options.
+- `targets` is `workflow` or `client`, one per directive, because only a client
+  function takes the RPC options.
 - `python` is the function in the SDK's `_support` module. It takes the terminal
   interceptor that calls it, then the arguments of the hook.
-- With `sync="true"`, the method, the hook and the support function are a plain
-  `def`. A freestanding function stays an `async def`, and only its hook and its
-  support function change.
+- `sync="true"` makes the method, the hook and the support function a plain
+  `def`. A freestanding function stays an `async def`.
 - `rpc-options="false"` leaves `rpc_metadata` and `rpc_timeout` out of the
   method or function, its poll iterators, the support function and the hook. Use
   it when no RPC happens. Only `targets="client"` takes it.
@@ -969,39 +966,18 @@ resource %stream {
 }
 ```
 
-nexgen generates this for the client target.
+nexgen refuses it on a method that has a WIT result, binds no operation, or
+shares its operation, on a Workflow operation with no `@nexus.api-omit`, and
+with a `returns` that isn't the operation output. A function with it must return
+a resource or have `@nexus.output-transform`, and can't have `@nexus.poll` or an
+operation that a method binds.
 
-```python
-# The resource method
-_first_system_nexus_interceptor(self._nexus_client).start_append_records(
-    request, rpc_metadata=rpc_metadata, rpc_timeout=rpc_timeout
-)
-
-# The hook of the terminal class
-return _support.client_append(
-    self, request, rpc_metadata=rpc_metadata, rpc_timeout=rpc_timeout
-)
-```
-
-The SDK writes these parts.
-
-- `_client._impl` of the Nexus client, and `workflow_outbound_interceptor()` of
-  `temporalio.workflow._Runtime`. The generated
-  `_first_system_nexus_interceptor` functions read the first interceptor of a
-  chain from them.
-- The support functions. `output_type` is `None` when an interceptor leaves it
-  out.
-- For each target, a class that extends its generated terminal classes, which
-  gives a support function the state of the SDK. In its bases, every terminal
-  class comes before the SDK's public interceptor class, and it defines no hook
-  of an `@nexus.impl` operation. Otherwise another hook runs in place of the
-  support function, and no type error shows it.
-
-nexgen refuses `@nexus.impl` on a method that has a WIT result, binds no
-operation, or shares its operation, on a Workflow operation with no
-`@nexus.api-omit`, and with a `returns` that isn't the operation output. A
-function with it must return a resource or have `@nexus.output-transform`, and
-can't have `@nexus.poll` or an operation that a method binds.
+For each target, one class of the SDK extends the generated terminal classes. In
+its bases, they come before the SDK's public interceptor class, and it defines
+no hook of an `@nexus.impl` operation. Otherwise that hook runs in place of the
+support function, and no type error shows it. Generated code reads the first
+interceptor of a chain from `_client._impl` of the Nexus client, or from
+`workflow_outbound_interceptor()` of `temporalio.workflow._Runtime`.
 
 ### Edge Cases and Error Conditions
 
@@ -2916,8 +2892,7 @@ The method takes the items of that list parameter as positional arguments. See
 `@nexus.impl targets="<target>" python="<function>"`, with optional
 `sync="true"`, `rpc-options="false"` and `returns="<type>"`
 
-The SDK support function `python` implements the operation at the end of the
-outbound interceptor chain. See
+The SDK support function `python` implements the operation. See
 [Method Implementations](#method-implementations).
 
 ---
