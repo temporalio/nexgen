@@ -1270,6 +1270,7 @@ impl<'a> ApiPlanner<'a> {
                 &used_resource_names,
             );
         }
+        render_first_interceptor_import(&mut output, &body, ".");
         render_support_import(&mut output, &body, self.support_package, false);
         render_poll_iterator_import(&mut output, &body, ".._poll");
         render_resource_context_manager_import(&mut output, &body, ".._resource_context_manager");
@@ -1930,6 +1931,7 @@ impl<'a> ApiPlanner<'a> {
         if !client {
             render_resource_data_import(&mut output, &body, &service.resources, 2);
         }
+        render_first_interceptor_import(&mut output, &body, "..");
         render_support_import(&mut output, &body, self.support_package, false);
         // A target with its own directory is one level below the shared modules.
         let shared = if python_api_directory(target).is_some() {
@@ -5674,6 +5676,14 @@ fn render_poll_iterator_import(output: &mut String, body: &str, module: &str) {
     }
 }
 
+fn render_first_interceptor_import(output: &mut String, body: &str, package: &str) {
+    if body_uses_python_symbol(body, FIRST_INTERCEPTOR) {
+        output.push_str(&format!(
+            "from {package}_system_nexus_interceptor import {FIRST_INTERCEPTOR}\n"
+        ));
+    }
+}
+
 fn render_support_import(
     output: &mut String,
     body: &str,
@@ -6625,6 +6635,7 @@ fn render_operation_module(
         render_named_python_import(&mut output, ".._resources", &used_resource_names);
     }
     render_resource_data_import(&mut output, &body, &service.resources, 2);
+    render_first_interceptor_import(&mut output, &body, "..");
     render_support_import(&mut output, &body, support_package, false);
     render_resource_context_manager_import(
         &mut output,
@@ -6967,6 +6978,29 @@ fn render_system_nexus_impl_hook(
     });
 }
 
+/// The generated function that returns the first interceptor of a target's outbound chain.
+const FIRST_INTERCEPTOR: &str = "_first_system_nexus_interceptor";
+
+const PYTHON_CLIENT_FIRST_INTERCEPTOR: &str = r#"
+
+def _first_system_nexus_interceptor(
+    nexus_client: temporalio.client.NexusClient[typing.Any],
+) -> _SystemNexusClientOutboundInterceptorBase:
+    """Return the first interceptor of the client's outbound chain."""
+    # `NexusClient` is abstract and has no `_client`, so this step is untyped.
+    return typing.cast(typing.Any, nexus_client)._client._impl
+"#;
+
+// Only a call imports the Workflow module, because a service can delay that import.
+const PYTHON_WORKFLOW_FIRST_INTERCEPTOR: &str = r#"
+
+def _first_system_nexus_interceptor() -> _SystemNexusWorkflowOutboundInterceptorBase:
+    """Return the first interceptor of the running Workflow's outbound chain."""
+    from temporalio.workflow import _Runtime
+
+    return _Runtime.current().workflow_outbound_interceptor()
+"#;
+
 /// Client hooks preserve the SDK's input envelope and handle contract. The
 /// terminal bypasses generic Nexus interception without rebuilding the input.
 fn render_system_nexus_client_interceptor(
@@ -6998,23 +7032,26 @@ fn render_system_nexus_client_interceptor(
     output.push_str("\n\nimport abc\nimport typing\n\n");
     render_support_import(&mut output, "", support_package, implemented);
     output.push_str("from .. import models\n");
-    if rpc_options || dispatched {
+    if implemented || dispatched {
         output.push_str("\nif typing.TYPE_CHECKING:\n");
     }
     if rpc_options {
-        output.push_str("    import collections.abc\n    import datetime\n");
+        output.push_str("    import collections.abc\n    import datetime\n\n");
+    }
+    if implemented {
+        output.push_str("    import temporalio.client\n");
     }
     if dispatched {
-        if rpc_options {
-            output.push('\n');
-        }
         output.push_str(
             "    from temporalio.client import NexusOperationHandle, StartNexusOperationInput\n",
         );
     }
-    render_system_nexus_all(&mut output, "Client", dispatched);
+    render_system_nexus_all(&mut output, "Client", dispatched, implemented);
     if dispatched {
         render_system_nexus_client_dispatcher(&mut output, &operations);
+    }
+    if implemented {
+        output.push_str(PYTHON_CLIENT_FIRST_INTERCEPTOR);
     }
     output.push_str("\n\nclass _SystemNexusClientOutboundInterceptorBase(abc.ABC):\n");
 
@@ -7076,9 +7113,13 @@ fn render_system_nexus_client_dispatcher(
     );
 }
 
-/// A module whose every operation the SDK implements has no dispatcher.
-fn render_system_nexus_all(output: &mut String, target: &str, dispatched: bool) {
+/// The dispatcher is for operations that the SDK doesn't implement, and the function that returns
+/// the first interceptor is for those that it does. A module has only what its operations use.
+fn render_system_nexus_all(output: &mut String, target: &str, dispatched: bool, implemented: bool) {
     output.push_str("\n\n__all__ = [\n");
+    if implemented {
+        output.push_str(&format!("    \"{FIRST_INTERCEPTOR}\",\n"));
+    }
     if dispatched {
         output.push_str("    \"_start_system_nexus_operation\",\n");
     }
@@ -7148,11 +7189,14 @@ fn render_system_nexus_interceptor(
         output
             .push_str("    from temporalio.worker._interceptor import StartNexusOperationInput\n");
     }
-    render_system_nexus_all(&mut output, "Workflow", dispatched);
+    render_system_nexus_all(&mut output, "Workflow", dispatched, implemented);
     if dispatched {
         output.push_str("\n\n_InputT = typing.TypeVar(\"_InputT\")\n");
         output.push_str("_OutputT = typing.TypeVar(\"_OutputT\")\n\n\n");
         render_system_nexus_workflow_dispatcher(&mut output, &operations);
+    }
+    if implemented {
+        output.push_str(PYTHON_WORKFLOW_FIRST_INTERCEPTOR);
     }
 
     output.push_str("\n\nclass _SystemNexusWorkflowOutboundInterceptorBase(abc.ABC):\n");
@@ -9085,9 +9129,9 @@ fn hook_call(
 ) -> String {
     let client = target == GenerationTarget::Client;
     let interceptor = if client {
-        format!("_support.client_outbound_interceptor({nexus_client})")
+        format!("{FIRST_INTERCEPTOR}({nexus_client})")
     } else {
-        "_support.workflow_outbound_interceptor()".to_string()
+        format!("{FIRST_INTERCEPTOR}()")
     };
     let args = ["request"]
         .into_iter()

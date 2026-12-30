@@ -22,6 +22,7 @@ from ...models import (
     StreamRecord,
     StreamRef,
 )
+from .._system_nexus_interceptor import _first_system_nexus_interceptor
 import temporalio.nexus.system._support as _support
 from ..._poll import PollIterator
 
@@ -71,7 +72,7 @@ class Stream(typing.Generic[BodyT]):
             ),
             records=[AppendRecord(body=value) for value in records],
         )
-        _support.client_outbound_interceptor(self._nexus_client).start_append_records(
+        _first_system_nexus_interceptor(self._nexus_client).start_append_records(
             request, rpc_metadata=rpc_metadata, rpc_timeout=rpc_timeout
         )
 
@@ -90,7 +91,7 @@ class Stream(typing.Generic[BodyT]):
                 else producer
             ),
         )
-        return await _support.client_outbound_interceptor(
+        return await _first_system_nexus_interceptor(
             self._nexus_client
         ).start_flush_stream(request)
 
@@ -114,7 +115,7 @@ class Stream(typing.Generic[BodyT]):
             max_bytes=max_bytes,
             wait=wait,
         )
-        return await _support.client_outbound_interceptor(
+        return await _first_system_nexus_interceptor(
             self._nexus_client
         ).start_read_records(
             request,
@@ -155,7 +156,7 @@ class Stream(typing.Generic[BodyT]):
         )
         nexus_client = self._nexus_client
         while True:
-            response = await _support.client_outbound_interceptor(
+            response = await _first_system_nexus_interceptor(
                 nexus_client
             ).start_read_records(
                 request,
@@ -207,7 +208,7 @@ class Stream(typing.Generic[BodyT]):
         async def read_page(
             request: ReadRecordsRequest[BodyT],
         ) -> ReadRecordsResponse[BodyT]:
-            response = await _support.client_outbound_interceptor(
+            response = await _first_system_nexus_interceptor(
                 nexus_client
             ).start_read_records(
                 request,
@@ -235,7 +236,7 @@ class Stream(typing.Generic[BodyT]):
         request = DescribeStreamRequest(
             stream_ref=self.stream_ref,
         )
-        return await _support.client_outbound_interceptor(
+        return await _first_system_nexus_interceptor(
             self._nexus_client
         ).start_describe_stream(
             request, rpc_metadata=rpc_metadata, rpc_timeout=rpc_timeout

@@ -973,7 +973,7 @@ nexgen generates this for the client target.
 
 ```python
 # The resource method
-_support.client_outbound_interceptor(self._nexus_client).start_append_records(
+_first_system_nexus_interceptor(self._nexus_client).start_append_records(
     request, rpc_metadata=rpc_metadata, rpc_timeout=rpc_timeout
 )
 
@@ -985,9 +985,10 @@ return _support.client_append(
 
 The SDK writes these parts.
 
-- `client_outbound_interceptor(nexus_client)` and
-  `workflow_outbound_interceptor()` in the `_support` module, with these exact
-  names. Each returns the first interceptor of its outbound chain.
+- `_client._impl` of the Nexus client, and `workflow_outbound_interceptor()` of
+  `temporalio.workflow._Runtime`. The generated
+  `_first_system_nexus_interceptor` functions read the first interceptor of a
+  chain from them.
 - The support functions. `output_type` is `None` when an interceptor leaves it
   out.
 - For each target, a class that extends its generated terminal classes, which
