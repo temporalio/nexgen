@@ -3398,16 +3398,7 @@ fn build_operation(
         build_operation_context_helper(&directives, "storage-target", path, &context)?;
     let context_propagation_header =
         build_operation_context_propagation(resolve, function, &directives, path, &context)?;
-    let poll = build_operation_poll(resolve, function, &directives, path, &context)?;
     let implementations = build_operation_impls(&directives, path, &context)?;
-    // The poll functions of the operation would call it without the implementation.
-    if poll.is_some() && !implementations.is_empty() {
-        return Err(impl_directive_error(
-            path,
-            &context,
-            "can't be on a function with `@nexus.poll`".to_string(),
-        ));
-    }
     // On a free func, `@nexus.api-omit` hides the operation's public top-level function for its
     // targets while keeping the operation registered and bindable by resource methods. Only the
     // workflow target has a top-level function, so a workflow-excluding `targets` does nothing and
@@ -3470,7 +3461,6 @@ fn build_operation(
         serialization_context,
         storage_target,
         context_propagation_header,
-        poll,
         api_omitted,
         implementations,
         data: (),
@@ -3587,101 +3577,6 @@ fn build_operation_output_transform(
             operation: operation_name.to_string(),
         })
     }
-}
-
-/// Reads `@nexus.poll` on an operation. Each language value is a support helper that takes the
-/// request and its response and returns the next request, or `None` to stop.
-fn build_operation_poll(
-    resolve: &Resolve,
-    function: &Function,
-    directives: &[Directive],
-    path: &Path,
-    context: &str,
-) -> Result<Option<OperationPollSpec>> {
-    let Some(directive) = directive(directives, "poll", path, context)? else {
-        return Ok(None);
-    };
-    let invalid = |reason: String| Error::InvalidWitDirective {
-        path: path.to_path_buf(),
-        context: context.to_string(),
-        directive: "@nexus.poll".to_string(),
-        reason,
-    };
-    let spec = directive_language_string(directive);
-    if spec.default.is_none() && spec.by_language.is_empty() {
-        return Err(invalid(
-            "needs a support helper that builds the next request".to_string(),
-        ));
-    }
-    for (language, helper) in spec
-        .default
-        .iter()
-        .map(|helper| ("default", helper.as_str()))
-        .chain(
-            spec.by_language
-                .iter()
-                .map(|(language, helper)| (language_key(*language), helper.as_str())),
-        )
-    {
-        if !is_valid_support_helper_path(helper) {
-            return Err(invalid(format!(
-                "invalid `{language}` support helper `{helper}`"
-            )));
-        }
-    }
-    let targets = build_origin_targets(directive, path, context, "poll")?;
-    let resume = directive_language_string_for_key(directive, "resume");
-    for helper in resume.default.iter().chain(resume.by_language.values()) {
-        if !is_valid_support_helper_path(helper) {
-            return Err(invalid(format!(
-                "invalid `resume` support helper `{helper}`"
-            )));
-        }
-    }
-    let items = match directive.value("items") {
-        Some(items) => {
-            // `items` holds a WIT field name, and only the WIT record knows its key.
-            let mut result = function.result;
-            let record = loop {
-                let Some(Type::Id(id)) = result else {
-                    break None;
-                };
-                match &resolve.types[id].kind {
-                    TypeDefKind::Record(record) => break Some(record),
-                    TypeDefKind::Type(next) => result = Some(*next),
-                    _ => break None,
-                }
-            }
-            .ok_or_else(|| {
-                invalid("`items` needs an operation whose result is a record".to_string())
-            })?;
-            let field = record
-                .fields
-                .iter()
-                .find(|field| field.name == items)
-                .ok_or_else(|| invalid(format!("`{items}` isn't a field of the response")))?;
-            let field_context = format!("{context} field `{}`", field.name);
-            let field_directives =
-                parse_directives(field.docs.contents.as_deref(), path, &field_context)?;
-            Some(record_field_key(
-                field,
-                &field_directives,
-                path,
-                &field_context,
-            )?)
-        }
-        // The other languages' helpers are gone after language selection, so the check is here.
-        None if !resume.is_empty() => {
-            return Err(invalid("`resume` needs `items`".to_string()));
-        }
-        None => None,
-    };
-    Ok(Some(OperationPollSpec {
-        next: spec,
-        targets,
-        items,
-        resume,
-    }))
 }
 
 fn build_operation_context_helper(
