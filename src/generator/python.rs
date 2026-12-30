@@ -981,7 +981,7 @@ impl<'a> ApiPlanner<'a> {
         if crate::nexgen_config::current().system_nexus {
             files.insert(
                 "_system_nexus_interceptor.py",
-                render_system_nexus_interceptor(services),
+                render_system_nexus_interceptor(services, self.support_package),
                 GeneratedFileOrigin::fixed("generated Python system Nexus interceptor"),
             )?;
         }
@@ -1069,7 +1069,7 @@ impl<'a> ApiPlanner<'a> {
         if crate::nexgen_config::current().system_nexus {
             files.insert(
                 format!("{dir}/_system_nexus_interceptor.py"),
-                render_system_nexus_client_interceptor(services),
+                render_system_nexus_client_interceptor(services, self.support_package),
                 GeneratedFileOrigin::fixed("generated Python system Nexus client interceptor"),
             )?;
         }
@@ -1270,6 +1270,7 @@ impl<'a> ApiPlanner<'a> {
                 &used_resource_names,
             );
         }
+        render_first_interceptor_import(&mut output, &body, ".");
         render_support_import(&mut output, &body, self.support_package, false);
         render_poll_iterator_import(&mut output, &body, ".._poll");
         render_resource_context_manager_import(&mut output, &body, ".._resource_context_manager");
@@ -1930,6 +1931,7 @@ impl<'a> ApiPlanner<'a> {
         if !client {
             render_resource_data_import(&mut output, &body, &service.resources, 2);
         }
+        render_first_interceptor_import(&mut output, &body, "..");
         render_support_import(&mut output, &body, self.support_package, false);
         // A target with its own directory is one level below the shared modules.
         let shared = if python_api_directory(target).is_some() {
@@ -2200,13 +2202,14 @@ impl<'a> ApiPlanner<'a> {
                 );
                 if let Some(implementation) = implementation {
                     render_resource_method_request(output, &request_expr);
-                    render_resource_method_support_call(
+                    render_resource_method_hook_call(
                         output,
                         resource,
+                        operation,
                         implementation,
                         target,
                         result_annotation == "None",
-                        support_output_type(operation, implementation, "self.").as_deref(),
+                        hook_output_type(operation, implementation, "self.").as_deref(),
                     );
                 } else if client {
                     render_resource_method_request(output, &request_expr);
@@ -2449,12 +2452,12 @@ impl<'a> ApiPlanner<'a> {
             target,
         );
         render_resource_method_request(output, &request_expr);
-        let support = implementation.map(|implementation| {
-            support_call(
-                &implementation.function,
+        let hook = implementation.map(|implementation| {
+            hook_call(
+                operation,
                 target,
                 "nexus_client",
-                support_output_type(operation, implementation, "self.").as_deref(),
+                hook_output_type(operation, implementation, "self.").as_deref(),
                 implementation.rpc_options,
             )
         });
@@ -2463,12 +2466,12 @@ impl<'a> ApiPlanner<'a> {
                 "        nexus_client = self.{}\n",
                 resource_client_identifier(resource, "_nexus_client")
             )
-        } else if support.is_none() && service.endpoint.is_none() {
+        } else if hook.is_none() && service.endpoint.is_none() {
             "        nexus_client = getattr(self, \"_nexus_client\")\n".to_string()
         } else {
             String::new()
         };
-        let page_call = poll_page_call(target, service, operation, "self.", support.as_deref());
+        let page_call = poll_page_call(target, service, operation, "self.", hook.as_deref());
         output.push_str(&nexus_client);
         render_poll_loop(output, &page_call, &next_expr);
         let (Some((_, item)), Some(items_name)) = (&operation.poll_items, &names.items) else {
@@ -4501,7 +4504,7 @@ impl RenderedOperation<'_> {
         self.api_omitted.contains(&target)
     }
 
-    /// The support function of the operation's own function in `target`, from `@nexus.impl`.
+    /// The `@nexus.impl` of the operation's own function in `target`.
     fn function_implementation(
         &self,
         target: GenerationTarget,
@@ -5673,6 +5676,14 @@ fn render_poll_iterator_import(output: &mut String, body: &str, module: &str) {
     }
 }
 
+fn render_first_interceptor_import(output: &mut String, body: &str, package: &str) {
+    if body_uses_python_symbol(body, FIRST_INTERCEPTOR) {
+        output.push_str(&format!(
+            "from {package}_system_nexus_interceptor import {FIRST_INTERCEPTOR}\n"
+        ));
+    }
+}
+
 fn render_support_import(
     output: &mut String,
     body: &str,
@@ -6624,6 +6635,7 @@ fn render_operation_module(
         render_named_python_import(&mut output, ".._resources", &used_resource_names);
     }
     render_resource_data_import(&mut output, &body, &service.resources, 2);
+    render_first_interceptor_import(&mut output, &body, "..");
     render_support_import(&mut output, &body, support_package, false);
     render_resource_context_manager_import(
         &mut output,
@@ -6838,7 +6850,9 @@ fn render_empty_package_init() -> String {
 }
 
 /// The hook of an operation that the SDK implements.
-struct ImplHook {
+struct ImplHook<'a> {
+    /// The support function that implements the hook at the end of the interceptor chain.
+    function: &'a str,
     sync: bool,
     rpc_options: bool,
     returns_output: bool,
@@ -6846,13 +6860,14 @@ struct ImplHook {
 
 /// The `@nexus.impl` of the operation's function, or of the one method that binds it, in
 /// `target`.
-fn operation_implementation(
-    service: &RenderedService<'_>,
-    operation: &RenderedOperation<'_>,
+fn operation_implementation<'a>(
+    service: &'a RenderedService<'_>,
+    operation: &'a RenderedOperation<'_>,
     target: GenerationTarget,
-) -> Option<ImplHook> {
+) -> Option<ImplHook<'a>> {
     if let Some(implementation) = operation.function_implementation(target) {
         return Some(ImplHook {
+            function: implementation.function.value()?,
             sync: implementation.sync,
             rpc_options: implementation.rpc_options,
             returns_output: !operation.output_none,
@@ -6870,6 +6885,7 @@ fn operation_implementation(
                     .implementations
                     .get(&target)
                     .map(|implementation| ImplHook {
+                        function: &implementation.function,
                         sync: implementation.sync,
                         rpc_options: implementation.rpc_options,
                         returns_output: implementation.returns.is_some(),
@@ -6884,7 +6900,7 @@ fn operation_implementation(
 fn render_system_nexus_impl_hook_signature(
     output: &mut String,
     operation: &RenderedOperation<'_>,
-    hook: &ImplHook,
+    hook: &ImplHook<'_>,
     target: GenerationTarget,
 ) {
     output.push_str(if hook.sync {
@@ -6921,36 +6937,37 @@ fn render_system_nexus_impl_hook_signature(
     output.push_str(":\n");
 }
 
-fn impl_hook_takes_output_type(operation: &RenderedOperation<'_>, hook: &ImplHook) -> bool {
+fn impl_hook_takes_output_type(operation: &RenderedOperation<'_>, hook: &ImplHook<'_>) -> bool {
     hook.returns_output && system_nexus_generic_output(operation)
 }
 
-/// The terminal hook is abstract, because the SDK implements the operation.
-fn render_system_nexus_impl_hooks(
+/// A hook calls the next interceptor. The terminal hook calls the support function, which is the
+/// implementation, and passes itself so that the function reaches the state of the SDK's class.
+fn render_system_nexus_impl_hook(
     output: &mut String,
     operation: &RenderedOperation<'_>,
-    hook: &ImplHook,
+    hook: &ImplHook<'_>,
     target: GenerationTarget,
     terminal: bool,
 ) {
-    if terminal {
-        output.push_str("\n    @abc.abstractmethod");
-    }
     render_system_nexus_impl_hook_signature(output, operation, hook, target);
-    if terminal {
-        output.push_str("        ...\n");
-        return;
+    if !terminal {
+        output.push_str("        \"\"\"Intercept the ");
+        output.push_str(operation.name);
+        output.push_str(" operation.\"\"\"\n");
     }
-    output.push_str("        \"\"\"Intercept the ");
-    output.push_str(operation.name);
-    output.push_str(" operation.\"\"\"\n");
     output.push_str(if hook.sync {
-        "        return self._next_system_nexus_interceptor().start_"
+        "        return "
     } else {
-        "        return await self._next_system_nexus_interceptor().start_"
+        "        return await "
     });
-    output.push_str(&operation.attr_name);
-    output.push_str("(request");
+    if terminal {
+        output.push_str(&format!("_support.{}(self, request", hook.function));
+    } else {
+        output.push_str("self._next_system_nexus_interceptor().start_");
+        output.push_str(&operation.attr_name);
+        output.push_str("(request");
+    }
     if impl_hook_takes_output_type(operation, hook) {
         output.push_str(", output_type");
     }
@@ -6961,9 +6978,36 @@ fn render_system_nexus_impl_hooks(
     });
 }
 
+/// The generated function that returns the first interceptor of a target's outbound chain.
+const FIRST_INTERCEPTOR: &str = "_first_system_nexus_interceptor";
+
+const PYTHON_CLIENT_FIRST_INTERCEPTOR: &str = r#"
+
+def _first_system_nexus_interceptor(
+    nexus_client: temporalio.client.NexusClient[typing.Any],
+) -> _SystemNexusClientOutboundInterceptorBase:
+    """Return the first interceptor of the client's outbound chain."""
+    # `NexusClient` is abstract and has no `_client`, so this step is untyped.
+    client: temporalio.client.Client = typing.cast(typing.Any, nexus_client)._client
+    return client._impl
+"#;
+
+// Only a call imports the Workflow module, because a service can delay that import.
+const PYTHON_WORKFLOW_FIRST_INTERCEPTOR: &str = r#"
+
+def _first_system_nexus_interceptor() -> _SystemNexusWorkflowOutboundInterceptorBase:
+    """Return the first interceptor of the running Workflow's outbound chain."""
+    from temporalio.workflow import _Runtime
+
+    return _Runtime.current().workflow_outbound_interceptor()
+"#;
+
 /// Client hooks preserve the SDK's input envelope and handle contract. The
 /// terminal bypasses generic Nexus interception without rebuilding the input.
-fn render_system_nexus_client_interceptor(services: &[RenderedService<'_>]) -> String {
+fn render_system_nexus_client_interceptor(
+    services: &[RenderedService<'_>],
+    support_package: &str,
+) -> String {
     let operations = services
         .iter()
         .flat_map(|service| {
@@ -6981,33 +7025,41 @@ fn render_system_nexus_client_interceptor(services: &[RenderedService<'_>]) -> S
     let dispatched = operations
         .iter()
         .any(|(service, operation)| operation_implementation(service, operation, client).is_none());
+    let implemented = operations
+        .iter()
+        .any(|(service, operation)| operation_implementation(service, operation, client).is_some());
     let mut output = String::new();
     render_generated_file_header(&mut output);
-    output.push_str("\n\nimport abc\nimport typing\n\nfrom .. import models\n");
-    if rpc_options || dispatched {
+    output.push_str("\n\nimport abc\nimport typing\n\n");
+    render_support_import(&mut output, "", support_package, implemented);
+    output.push_str("from .. import models\n");
+    if implemented || dispatched {
         output.push_str("\nif typing.TYPE_CHECKING:\n");
     }
     if rpc_options {
-        output.push_str("    import collections.abc\n    import datetime\n");
+        output.push_str("    import collections.abc\n    import datetime\n\n");
+    }
+    if implemented {
+        output.push_str("    import temporalio.client\n");
     }
     if dispatched {
-        if rpc_options {
-            output.push('\n');
-        }
         output.push_str(
             "    from temporalio.client import NexusOperationHandle, StartNexusOperationInput\n",
         );
     }
-    render_system_nexus_all(&mut output, "Client", dispatched);
+    render_system_nexus_all(&mut output, "Client", dispatched, implemented);
     if dispatched {
         render_system_nexus_client_dispatcher(&mut output, &operations);
+    }
+    if implemented {
+        output.push_str(PYTHON_CLIENT_FIRST_INTERCEPTOR);
     }
     output.push_str("\n\nclass _SystemNexusClientOutboundInterceptorBase(abc.ABC):\n");
 
     output.push_str("    @abc.abstractmethod\n    def _next_system_nexus_interceptor(\n        self,\n    ) -> _SystemNexusClientOutboundInterceptorBase:\n        ...\n");
     for (service, operation) in &operations {
         if let Some(implementation) = operation_implementation(service, operation, client) {
-            render_system_nexus_impl_hooks(&mut output, operation, &implementation, client, false);
+            render_system_nexus_impl_hook(&mut output, operation, &implementation, client, false);
             continue;
         }
         render_system_nexus_client_hook_signature(&mut output, operation);
@@ -7024,7 +7076,7 @@ fn render_system_nexus_client_interceptor(services: &[RenderedService<'_>]) -> S
     }
     for (service, operation) in &operations {
         if let Some(implementation) = operation_implementation(service, operation, client) {
-            render_system_nexus_impl_hooks(&mut output, operation, &implementation, client, true);
+            render_system_nexus_impl_hook(&mut output, operation, &implementation, client, true);
             continue;
         }
         render_system_nexus_client_hook_signature(&mut output, operation);
@@ -7062,9 +7114,13 @@ fn render_system_nexus_client_dispatcher(
     );
 }
 
-/// A module whose every operation the SDK implements has no dispatcher.
-fn render_system_nexus_all(output: &mut String, target: &str, dispatched: bool) {
+/// The dispatcher is for operations that the SDK doesn't implement, and the function that returns
+/// the first interceptor is for those that it does. A module has only what its operations use.
+fn render_system_nexus_all(output: &mut String, target: &str, dispatched: bool, implemented: bool) {
     output.push_str("\n\n__all__ = [\n");
+    if implemented {
+        output.push_str(&format!("    \"{FIRST_INTERCEPTOR}\",\n"));
+    }
     if dispatched {
         output.push_str("    \"_start_system_nexus_operation\",\n");
     }
@@ -7098,7 +7154,10 @@ fn system_nexus_client_input_annotation(operation: &RenderedOperation<'_>) -> St
 
 /// Renders the mixins that turn System Nexus operations into operation-specific
 /// workflow-outbound interception points.
-fn render_system_nexus_interceptor(services: &[RenderedService<'_>]) -> String {
+fn render_system_nexus_interceptor(
+    services: &[RenderedService<'_>],
+    support_package: &str,
+) -> String {
     let operations = services
         .iter()
         .flat_map(|service| {
@@ -7110,14 +7169,18 @@ fn render_system_nexus_interceptor(services: &[RenderedService<'_>]) -> String {
         .collect::<Vec<_>>();
     let mut output = String::new();
     render_generated_file_header(&mut output);
-    output.push_str("\n\nimport abc\nimport typing\n\nfrom ");
-    output.push_str(
-        if python_api_directory(GenerationTarget::Workflow).is_some() {
-            ".."
-        } else {
-            "."
-        },
-    );
+    let shared = if python_api_directory(GenerationTarget::Workflow).is_some() {
+        ".."
+    } else {
+        "."
+    };
+    let implemented = operations.iter().any(|(service, operation)| {
+        operation_implementation(service, operation, GenerationTarget::Workflow).is_some()
+    });
+    output.push_str("\n\nimport abc\nimport typing\n\n");
+    render_support_import(&mut output, "", support_package, implemented);
+    output.push_str("from ");
+    output.push_str(shared);
     output.push_str(" import models\n");
     let dispatched = operations.iter().any(|(service, operation)| {
         operation_implementation(service, operation, GenerationTarget::Workflow).is_none()
@@ -7127,11 +7190,14 @@ fn render_system_nexus_interceptor(services: &[RenderedService<'_>]) -> String {
         output
             .push_str("    from temporalio.worker._interceptor import StartNexusOperationInput\n");
     }
-    render_system_nexus_all(&mut output, "Workflow", dispatched);
+    render_system_nexus_all(&mut output, "Workflow", dispatched, implemented);
     if dispatched {
         output.push_str("\n\n_InputT = typing.TypeVar(\"_InputT\")\n");
         output.push_str("_OutputT = typing.TypeVar(\"_OutputT\")\n\n\n");
         render_system_nexus_workflow_dispatcher(&mut output, &operations);
+    }
+    if implemented {
+        output.push_str(PYTHON_WORKFLOW_FIRST_INTERCEPTOR);
     }
 
     output.push_str("\n\nclass _SystemNexusWorkflowOutboundInterceptorBase(abc.ABC):\n");
@@ -7140,7 +7206,7 @@ fn render_system_nexus_interceptor(services: &[RenderedService<'_>]) -> String {
         if let Some(implementation) =
             operation_implementation(service, operation, GenerationTarget::Workflow)
         {
-            render_system_nexus_impl_hooks(
+            render_system_nexus_impl_hook(
                 &mut output,
                 operation,
                 &implementation,
@@ -7179,7 +7245,7 @@ fn render_system_nexus_interceptor(services: &[RenderedService<'_>]) -> String {
         if let Some(implementation) =
             operation_implementation(service, operation, GenerationTarget::Workflow)
         {
-            render_system_nexus_impl_hooks(
+            render_system_nexus_impl_hook(
                 &mut output,
                 operation,
                 &implementation,
@@ -9024,9 +9090,10 @@ fn render_resource_method_request(output: &mut String, request_expr: &str) {
     output.push('\n');
 }
 
-fn render_resource_method_support_call(
+fn render_resource_method_hook_call(
     output: &mut String,
     resource: &PlannedResource,
+    operation: &RenderedOperation<'_>,
     implementation: &PlannedMethodImplementation,
     target: GenerationTarget,
     returns_none: bool,
@@ -9042,8 +9109,8 @@ fn render_resource_method_support_call(
         "self.{}",
         resource_client_identifier(resource, "_nexus_client")
     );
-    output.push_str(&support_call(
-        &implementation.function,
+    output.push_str(&hook_call(
+        operation,
         target,
         &nexus_client,
         output_type,
@@ -9052,29 +9119,35 @@ fn render_resource_method_support_call(
     output.push('\n');
 }
 
-/// A client support function takes the Nexus client to reach the client interceptors, and the
-/// RPC options unless its `@nexus.impl` leaves them out. A Workflow one finds the Workflow
-/// runtime itself.
-fn support_call(
-    function: &str,
+/// The call of an operation hook on the first interceptor of the outbound chain. A client hook
+/// takes the RPC options unless its `@nexus.impl` leaves them out.
+fn hook_call(
+    operation: &RenderedOperation<'_>,
     target: GenerationTarget,
     nexus_client: &str,
     output_type: Option<&str>,
     rpc_options: bool,
 ) -> String {
     let client = target == GenerationTarget::Client;
-    let args = client
-        .then_some(nexus_client)
+    let interceptor = if client {
+        format!("{FIRST_INTERCEPTOR}({nexus_client})")
+    } else {
+        format!("{FIRST_INTERCEPTOR}()")
+    };
+    let args = ["request"]
         .into_iter()
-        .chain(["request"])
         .chain(output_type)
         .chain((client && rpc_options).then_some(PYTHON_RPC_OPTION_ARGS))
         .collect::<Vec<_>>();
-    format!("_support.{function}({})", args.join(", "))
+    format!(
+        "{interceptor}.start_{}({})",
+        operation.attr_name,
+        args.join(", ")
+    )
 }
 
-/// The awaited support call of the operation's own function in `target`, from `@nexus.impl`.
-fn function_support_call(
+/// The awaited hook call of the operation's own function in `target`, from `@nexus.impl`.
+fn function_hook_call(
     operation: &RenderedOperation<'_>,
     target: GenerationTarget,
     nexus_client: &str,
@@ -9082,8 +9155,8 @@ fn function_support_call(
     let implementation = operation.function_implementation(target)?;
     let output_type =
         system_nexus_generic_output(operation).then(|| operation.output_type_expr_for(""));
-    let call = support_call(
-        implementation.function.value()?,
+    let call = hook_call(
+        operation,
         target,
         nexus_client,
         output_type.as_deref(),
@@ -9096,8 +9169,8 @@ fn function_support_call(
     })
 }
 
-/// The runtime type that a support function decodes a generic output with.
-fn support_output_type(
+/// The runtime type that a hook decodes a generic output with.
+fn hook_output_type(
     operation: &RenderedOperation<'_>,
     implementation: &PlannedMethodImplementation,
     receiver: &str,
@@ -10843,17 +10916,17 @@ fn render_poll_function_request(output: &mut String, operation: &RenderedOperati
 
 /// The call of one page, which sets `response`. It is in the loop of the page iterator and in the
 /// `read_page` function of the item iterator.
-/// `support` is the support function call of an implemented method, which replaces the Nexus call.
+/// `hook` is the hook call of an implemented method, which replaces the Nexus call.
 fn poll_page_call(
     target: GenerationTarget,
     service: &RenderedService<'_>,
     operation: &RenderedOperation<'_>,
     receiver: &str,
-    support: Option<&str>,
+    hook: Option<&str>,
 ) -> String {
     let mut output = String::new();
-    if let Some(support) = support {
-        output.push_str(&format!("            response = await {support}\n"));
+    if let Some(hook) = hook {
+        output.push_str(&format!("            response = await {hook}\n"));
     } else if target == GenerationTarget::Client {
         render_client_poll_page(&mut output, service, operation, receiver);
     } else {
@@ -11109,18 +11182,18 @@ fn render_client_operation_body(
     let target = GenerationTarget::Client;
     // A resource method holds its runtime types, and an extension method takes them.
     let receiver = if client.is_some() { "self." } else { "" };
-    let support = client
+    let hook = client
         .is_none()
-        .then(|| function_support_call(operation, target, "nexus_client"))
+        .then(|| function_hook_call(operation, target, "nexus_client"))
         .flatten();
     if client.is_none() {
         render_inline_nexus_client(output, target, service);
     }
     let client = client.unwrap_or("nexus_client");
-    let awaited = support
+    let awaited = hook
         .clone()
         .unwrap_or_else(|| "await handle.result()".to_string());
-    if support.is_none() {
+    if hook.is_none() {
         render_client_start_operation(output, service, operation, client, receiver);
     }
     // A statement that drops a result other than `None` needs `_ =` for basedpyright.
@@ -11502,26 +11575,26 @@ fn render_request_only_operation_function(
         return;
     }
 
-    let awaited =
-        if let Some(support) = function_support_call(operation, GenerationTarget::Workflow, "") {
-            support
-        } else {
-            render_inline_nexus_client(output, GenerationTarget::Workflow, service);
-            output.push_str("    handle = await nexus_client.start_operation(\n");
-            output.push_str("        operation=");
-            output.push_str(&python_string_literal(operation.wire_name));
+    let awaited = if let Some(hook) = function_hook_call(operation, GenerationTarget::Workflow, "")
+    {
+        hook
+    } else {
+        render_inline_nexus_client(output, GenerationTarget::Workflow, service);
+        output.push_str("    handle = await nexus_client.start_operation(\n");
+        output.push_str("        operation=");
+        output.push_str(&python_string_literal(operation.wire_name));
+        output.push_str(",\n");
+        output.push_str("        input=");
+        output.push_str(operation_input_wire_expr(operation));
+        output.push_str(",\n");
+        if !operation.output_none {
+            output.push_str("        output_type=");
+            output.push_str(&operation.output_type_expr_for(""));
             output.push_str(",\n");
-            output.push_str("        input=");
-            output.push_str(operation_input_wire_expr(operation));
-            output.push_str(",\n");
-            if !operation.output_none {
-                output.push_str("        output_type=");
-                output.push_str(&operation.output_type_expr_for(""));
-                output.push_str(",\n");
-            }
-            output.push_str("    )\n");
-            "await handle".to_string()
-        };
+        }
+        output.push_str("    )\n");
+        "await handle".to_string()
+    };
     if let Some(transform_expr) = &operation.output_transform_expr {
         output.push_str(&format!("    result = {awaited}\n"));
         output.push_str("    return ");

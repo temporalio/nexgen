@@ -6,13 +6,22 @@ from __future__ import annotations
 import abc
 import typing
 
+import temporalio.nexus.system._support as _support
 from .. import models
 
 
 __all__ = [
+    "_first_system_nexus_interceptor",
     "_SystemNexusWorkflowOutboundInterceptorBase",
     "_SystemNexusWorkflowOutboundInterceptorTerminal",
 ]
+
+
+def _first_system_nexus_interceptor() -> _SystemNexusWorkflowOutboundInterceptorBase:
+    """Return the first interceptor of the running Workflow's outbound chain."""
+    from temporalio.workflow import _Runtime
+
+    return _Runtime.current().workflow_outbound_interceptor()
 
 
 class _SystemNexusWorkflowOutboundInterceptorBase(abc.ABC):
@@ -66,34 +75,34 @@ class _SystemNexusWorkflowOutboundInterceptorBase(abc.ABC):
 
 
 class _SystemNexusWorkflowOutboundInterceptorTerminal(abc.ABC):
-    @abc.abstractmethod
     async def start_create_stream(
         self,
         request: models.CreateStreamRequest[typing.Any],
         output_type: type[models.CreateStreamResult[typing.Any]] | None = None,
-    ) -> models.CreateStreamResult[typing.Any]: ...
+    ) -> models.CreateStreamResult[typing.Any]:
+        return await _support.workflow_create_stream(self, request, output_type)
 
-    @abc.abstractmethod
     def start_append_records(
         self,
         request: models.AppendRecordsRequest[typing.Any],
-    ) -> None: ...
+    ) -> None:
+        return _support.workflow_append_records(self, request)
 
-    @abc.abstractmethod
     async def start_flush_stream(
         self,
         request: models.FlushStreamRequest[typing.Any],
-    ) -> models.FlushStreamResponse: ...
+    ) -> models.FlushStreamResponse:
+        return await _support.workflow_flush_stream(self, request)
 
-    @abc.abstractmethod
     async def start_read_records(
         self,
         request: models.ReadRecordsRequest[typing.Any],
         output_type: type[models.ReadRecordsResponse[typing.Any]] | None = None,
-    ) -> models.ReadRecordsResponse[typing.Any]: ...
+    ) -> models.ReadRecordsResponse[typing.Any]:
+        return await _support.workflow_read_records(self, request, output_type)
 
-    @abc.abstractmethod
     async def start_describe_stream(
         self,
         request: models.DescribeStreamRequest[typing.Any],
-    ) -> models.DescribeStreamResponse: ...
+    ) -> models.DescribeStreamResponse:
+        return await _support.workflow_describe_stream(self, request)

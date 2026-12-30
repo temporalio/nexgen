@@ -938,16 +938,18 @@ async def publish(self, *records: BodyT) -> int: ...
 
 ### Method Implementations
 
-`@nexus.impl` makes a System Nexus resource method or function call an SDK
-support function, not its operation. The support function calls the operation
-hook of the outbound interceptors, and the SDK implements the operation at the
-end of the chain, so no Nexus call happens. The poll iterators of a method call
-the support function too. Only Python generates it.
+`@nexus.impl` makes a System Nexus resource method or function call the
+operation hook `start_<operation>` on the first interceptor of the outbound
+chain, not its operation. The generated hook at the end of the chain calls an
+SDK support function, which implements the operation, so no Nexus call happens.
+The poll iterators of a method call the hook too. Only Python generates it.
 
-- `targets` is `workflow` or `client`, one per directive, because the client
-  function also takes the Nexus client and the RPC options.
-- `python` is the function in the SDK's `_support` module.
-- `sync="true"` makes the method and the hook a plain `def`.
+- `targets` is `workflow` or `client`, one per directive, because only a client
+  function takes the RPC options.
+- `python` is the function in the SDK's `_support` module. It takes the terminal
+  interceptor that calls it, then the arguments of the hook.
+- `sync="true"` makes the method, the hook and the support function a plain
+  `def`. A freestanding function stays an `async def`.
 - `rpc-options="false"` leaves `rpc_metadata` and `rpc_timeout` out of the
   method or function, its poll iterators, the support function and the hook. Use
   it when no RPC happens. Only `targets="client"` takes it.
@@ -969,6 +971,13 @@ shares its operation, on a Workflow operation with no `@nexus.api-omit`, and
 with a `returns` that isn't the operation output. A function with it must return
 a resource or have `@nexus.output-transform`, and can't have `@nexus.poll` or an
 operation that a method binds.
+
+For each target, one class of the SDK extends the generated terminal classes. In
+its bases, they come before the SDK's public interceptor class, and it defines
+no hook of an `@nexus.impl` operation. Otherwise that hook runs in place of the
+support function, and no type error shows it. Generated code reads the first
+interceptor of a chain from `_client._impl` of the Nexus client, or from
+`workflow_outbound_interceptor()` of `temporalio.workflow._Runtime`.
 
 ### Edge Cases and Error Conditions
 
@@ -2883,8 +2892,7 @@ The method takes the items of that list parameter as positional arguments. See
 `@nexus.impl targets="<target>" python="<function>"`, with optional
 `sync="true"`, `rpc-options="false"` and `returns="<type>"`
 
-The method or function calls an SDK support function in place of its operation.
-See
+The SDK support function `python` implements the operation. See
 [Method Implementations](#method-implementations).
 
 ---

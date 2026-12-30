@@ -699,8 +699,9 @@ pub struct OperationSpec<F: TypeFamily = AuthoredFamily> {
     pub data: F::OperationData,
 }
 
-/// The function calls this support function, and the SDK implements its operation hook. The hook
-/// returns the operation output, so the function wraps it as it would wrap a Nexus result.
+/// The function calls its operation hook, and this support function implements the hook at the end
+/// of the interceptor chain. The hook returns the operation output, so the function wraps it as it
+/// would wrap a Nexus result.
 #[derive(Debug, Clone, PartialEq)]
 pub struct OperationImplementationSpec<F: TypeFamily = AuthoredFamily> {
     /// A language with no function keeps the generated Nexus call.
@@ -799,7 +800,8 @@ pub struct ResourceMethodSpec<F: TypeFamily = AuthoredFamily> {
     pub implementations: Vec<MethodImplementationSpec<F>>,
 }
 
-/// The method calls this support function, and the SDK implements its operation hook.
+/// The method calls its operation hook, and this support function implements the hook at the end of
+/// the interceptor chain.
 #[derive(Debug, Clone, PartialEq)]
 pub struct MethodImplementationSpec<F: TypeFamily = AuthoredFamily> {
     /// A language with no function keeps the generated Nexus call.
