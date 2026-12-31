@@ -1952,7 +1952,12 @@ impl<'a> ApiPlanner<'a> {
         } else {
             ".."
         };
-        if body.contains("-> ItemIterator[") {
+        if resource
+            .methods
+            .iter()
+            .filter_map(|method| method.implementations.get(&target))
+            .any(|implementation| implementation.returns_items.is_some())
+        {
             render_item_iterator_import(&mut output, shared);
         }
         render_poll_iterator_import(&mut output, &body, &format!("{shared}_poll"));
