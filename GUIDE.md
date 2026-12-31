@@ -956,14 +956,15 @@ The poll iterators of a method call the hook too. Only Python generates it.
 - `returns` is the WIT type that a method returns, and it must be the operation
   output. Without it, the method returns `None`. A function returns its
   operation output, so it takes no `returns`.
-- `python-returns-items="<field>"` makes a method and its hook return an
-  `ItemIterator` of the items of `<field>`, a list of records in the operation
-  output. `ItemIterator` is a generated protocol for an async iterator with
-  `aclose`, which ends the iteration. The argument needs `sync="true"`, because
-  the method awaits nothing, and it can't be combined with `returns`. For a
-  generic item, the support function and the hook also take `item_type`. A
-  `@nexus.poll` on the operation awaits one page at a time, so limit it to the
-  other target with `targets`.
+- `python-returns-items="<field>"` makes a method return an async iterator of
+  the records in `<field>`, a list field of the operation output. The support
+  function creates the iterator, and the hook and the method return it. Its type
+  is `ItemIterator`, a generated protocol for an async iterator with `aclose`,
+  which ends the iteration. The argument needs `sync="true"`, because the method
+  returns the iterator and awaits nothing. It can't be combined with `returns`.
+  For a generic record, the support function and the hook also take `item_type`.
+  If the operation also has `@nexus.poll`, limit that directive to the other
+  target with `targets`.
 
 ```wit
 resource %stream {
@@ -3089,7 +3090,7 @@ resource method that binds the operation. Each page is the call of the Workflow
 method, so the loop uses no clock, sleep or thread. Without `targets`, every
 target that has the method gets them, and `targets="client"` keeps them out of
 Workflow code. With `targets="client"`, the Workflow `<method>` stays the one
-call, or returns the iterator of its `python-returns-items`.
+call, or returns an iterator if the method specifies `python-returns-items`.
 
 The [catalog fixture](advanced/samples/inputs/page-poll.wit) puts the next
 request in each page. Its helper returns `None` when that request is absent.

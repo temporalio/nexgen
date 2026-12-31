@@ -211,11 +211,11 @@ pub(crate) struct PlannedMethodImplementation {
     pub(crate) rpc_options: bool,
     /// Resolution leaves only the operation output here. None returns nothing.
     pub(crate) returns: Option<PlannedResourceMethodResult>,
-    /// The method returns an iterator of these items, and `returns` is None.
+    /// If set, the method returns an iterator of these items, and `returns` is `None`.
     pub(crate) returns_items: Option<PlannedImplementationItem>,
 }
 
-/// The record that an iterator of a `@nexus.impl` method yields.
+/// The record type that the iterator of a method with `python-returns-items` yields.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct PlannedImplementationItem {
     pub(crate) model_name: String,

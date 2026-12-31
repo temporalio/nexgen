@@ -813,8 +813,8 @@ pub struct MethodImplementationSpec<F: TypeFamily = AuthoredFamily> {
     pub rpc_options: bool,
     /// None returns nothing.
     pub returns: Option<ResourceResultSpec<F>>,
-    /// The list field of the operation output whose items the method returns an iterator of. It
-    /// excludes `returns`.
+    /// The method returns an iterator of the items in this list field of the operation output.
+    /// Mutually exclusive with `returns`.
     pub returns_items: F::Text,
 }
 

@@ -697,7 +697,8 @@ fn resolve_method_implementations(
     Ok(implementations)
 }
 
-/// The record in a list field of the operation output. None if the output has no such list.
+/// Returns the record in a list field of the operation output, or `None` if the output has no such
+/// list or omits the field.
 pub(super) fn output_item_record<'a, F>(
     spec: &'a ApiSpec<F>,
     operation: &OperationSpec<F>,
