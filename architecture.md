@@ -69,12 +69,10 @@ flowchart LR
         operationLowered[OperationLoweredFamily]
         planned[PlannedFamily]
         reachable[PlannedFamily<br/>reachable]
-        pollValidated[PlannedFamily<br/>polls validated]
 
         operationBoundForPlanning -->|OperationLoweringPass| operationLowered
         operationLowered -->|TypePlanningPass| planned
         planned -->|ReachabilityPass| reachable
-        reachable -->|PollValidationPass| pollValidated
     end
 
     subgraph emit["Emission"]
@@ -90,7 +88,7 @@ flowchart LR
     authored --> authoredForBinding
     selectedValidated --> selectedForBinding
     operationBound --> operationBoundForPlanning
-    pollValidated --> reachableForEmission
+    reachable --> reachableForEmission
 ```
 
 ## Compiler stages
@@ -171,11 +169,6 @@ the wire metadata.
 ### ReachabilityPass
 
 Removes declarations outside the generated surface.
-
-### PollValidationPass
-
-Refuses a client `@nexus.poll` on an operation that can't get an iterator, or
-whose `items` field isn't a list in the model, the same way for every language.
 
 ### EmittedNameResolutionPass
 

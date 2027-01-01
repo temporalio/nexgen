@@ -942,7 +942,7 @@ async def publish(self, *records: BodyT) -> int: ...
 operation hook `start_<operation>` on the first interceptor of the outbound
 chain, not its operation. The generated hook at the end of the chain calls an
 SDK support function, which implements the operation, so no Nexus call happens.
-The poll iterators of a method call the hook too. Only Python generates it.
+Only the Python generator supports `@nexus.impl`.
 
 - `targets` is `workflow` or `client`, one per directive, because only a client
   function takes the RPC options.
@@ -951,8 +951,8 @@ The poll iterators of a method call the hook too. Only Python generates it.
 - `sync="true"` makes the method, the hook and the support function a plain
   `def`. A freestanding function stays an `async def`.
 - `rpc-options="false"` leaves `rpc_metadata` and `rpc_timeout` out of the
-  method or function, its poll iterators, the support function and the hook. Use
-  it when no RPC happens. Only `targets="client"` takes it.
+  method or function, the support function and the hook. Use it when no RPC
+  happens. Only `targets="client"` takes it.
 - `returns` is the WIT type that a method returns, and it must be the operation
   output. Without it, the method returns `None`. A function returns its
   operation output, so it takes no `returns`.
@@ -963,8 +963,6 @@ The poll iterators of a method call the hook too. Only Python generates it.
   which ends the iteration. The argument needs `sync="true"`, because the method
   returns the iterator and awaits nothing. It can't be combined with `returns`.
   For a generic record, the support function and the hook also take `item_type`.
-  If the operation also has `@nexus.poll`, limit that directive to the other
-  target with `targets`.
 
 ```wit
 resource %stream {
@@ -978,8 +976,8 @@ resource %stream {
 nexgen refuses it on a method that has a WIT result, binds no operation, or
 shares its operation, on a Workflow operation with no `@nexus.api-omit`, and
 with a `returns` that isn't the operation output. A function with it must return
-a resource or have `@nexus.output-transform`, and can't have `@nexus.poll` or an
-operation that a method binds.
+a resource or have `@nexus.output-transform`. Its operation can't also be bound
+to a resource method.
 
 nexgen refuses `python-returns-items` on a freestanding function, and with a
 field that isn't a list of records in the operation output. A package that uses
@@ -1969,7 +1967,6 @@ below, such as protobuf bindings, function signatures, and conflicting options.
 | `@nexus.experimental`                   | interface, record, variant, freestanding function                                             |
 | `@nexus.doc`                            | record, record field, variant, variant case, resource, resource method, freestanding function |
 | `@nexus.operation`                      | resource method, freestanding function                                                        |
-| `@nexus.poll`                           | freestanding function                                                                         |
 | `@nexus.serialization-context`          | freestanding function                                                                         |
 | `@nexus.context-propagation`            | freestanding function                                                                         |
 | `@nexus.storage-target`                 | freestanding function                                                                         |
@@ -2056,7 +2053,6 @@ The catalog currently declares these restrictions:
 | `@nexus.facade`                         | go                   | required                |
 | `@nexus.operations-class`               | dotnet, java         | required                |
 | `@nexus.delay-load-temporalio-workflow` | none                 | required                |
-| `@nexus.poll`                           | python               | required                |
 | `@nexus.context-propagation`            | go, java             | required                |
 | `@nexus.merge-from-function`            | java                 | not required by catalog |
 | `@nexus.impl`                           | python               | required                |
@@ -3059,100 +3055,6 @@ emitted as written.
 Both the type and expression must be provided together for each language. The
 TypeScript import fields are optional, but required when the generated return
 type or transform expression refers to an otherwise-unavailable module.
-
----
-
-### @nexus.poll
-
-**Placement:** Operation (function) **Syntax:**
-`@nexus.poll python="<support-helper>"`, with optional `targets`,
-`items="<field>"` and `python-resume="<support-helper>"`
-
-Generates an `iter_<name>` async iterator on the client extension. The iterator
-sends the request, yields the response, and calls
-`<support-helper>(request, response)` for the next request. The helper is a sync
-function in the `--support-package`. It returns `None` to stop.
-
-A resource method `<method>` that binds the operation gets these methods
-instead. The short name is the iterator that callers should use first:
-
-| Method           | With `items`                        | Without `items`     |
-| ---------------- | ----------------------------------- | ------------------- |
-| `<method>`       | yields each item                    | yields each page    |
-| `<method>_pages` | yields each page                    | not generated       |
-| `<method>_page`  | sends one request, returns one page | the same            |
-
-Without `items`, the page iterator gets the short name, since the pages are what
-a caller reads. `<method>_page` is always the one call.
-
-The Workflow target gets the same methods, with the same names, on each Workflow
-resource method that binds the operation. Each page is the call of the Workflow
-method, so the loop uses no clock, sleep or thread. Without `targets`, every
-target that has the method gets them, and `targets="client"` keeps them out of
-Workflow code. With `targets="client"`, the Workflow `<method>` stays the one
-call, or returns an iterator if the method specifies `python-returns-items`.
-
-The [catalog fixture](advanced/samples/inputs/page-poll.wit) puts the next
-request in each page. Its helper returns `None` when that request is absent.
-
-```wit
-/// @nexus.poll python="next_page_request"
-list-pages: func(request: page-request) -> page;
-```
-
-```python
-def next_page_request(_request, response):
-    return response.next
-```
-
-With `items="<field>"`, nexgen also generates `iter_<name>_items` on the client
-extension, and `<method>` on a resource method. The item iterator takes the
-parameters of the page iterator, reads its pages, and yields the items of the
-list field `<field>` of each response. It returns a `PollIterator`, whose
-`next_request` is the request to resume with:
-
-- After an item, the `python-resume` helper gives it. The helper takes the
-  page's request and the item, and returns the request that resumes after the
-  item.
-- Without `python-resume`, it reads the item's page again, so a resumed read can
-  yield an item twice.
-- After a page's last item, it is the page helper's request. It is `None` when
-  the page helper returns `None`.
-
-When a service reads after an offset, its resume helper passes the item's
-offset.
-
-```wit
-/// @nexus.poll python="next_read_request" items="events"
-///   python-resume="resume_read_request"
-read-events: func(request: read-events-request) -> read-events-response;
-```
-
-```python
-def resume_read_request(request, item):
-    return dataclasses.replace(request, after_offset=item.offset)
-```
-
-To resume, pass the fields of a saved `next_request` to the item iterator. A
-resource method's iterator takes only the method's parameters.
-
-- On the client extension, `iter_<name>` yields pages, and `iter_<name>_items`
-  yields the items in them. On a resource method, `<method>` yields the items,
-  `<method>_pages` yields the pages, and `<method>_page` reads one page.
-- In the client, all pages use one Nexus client. Each page is a new operation
-  with a new random operation ID.
-- Only Python generates the iterators. The Workflow target has no standalone
-  iterator, only the ones on resource methods.
-- nexgen refuses the directive on a resource method, on an operation that it
-  can't poll, and when a method that it adds clashes with another member, such
-  as a resource method called `<method>_page`.
-- nexgen refuses an `items` field that the response doesn't have, a field with
-  `@nexus.omit`, or a field that isn't a list in the model, such as a proto
-  `bytes` field. It also refuses `python-resume` without `items`, and `items` in
-  a package with a model or resource called `PollIterator`.
-- Use `asyncio.timeout` to limit a whole iteration. After an error or a timeout,
-  the next `async for` on the same item iterator sends `next_request` again. A
-  page iterator ends at its first error.
 
 ---
 

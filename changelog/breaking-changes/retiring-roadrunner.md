@@ -1,0 +1,1 @@
+Remove `@nexus.poll`, its page and item iterators, and `PollIterator`. To return an iterator of records from a System Nexus resource method, write the iterator in the SDK and use `python-returns-items` on `@nexus.impl`.

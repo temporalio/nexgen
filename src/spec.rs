@@ -688,8 +688,6 @@ pub struct OperationSpec<F: TypeFamily = AuthoredFamily> {
     pub storage_target: F::Text,
     /// Input record field key that receives outbound context headers.
     pub context_propagation_header: F::Text,
-    /// The `@nexus.poll` settings. None when the operation has no poll.
-    pub poll: Option<OperationPollSpec<F>>,
     /// Targets whose public top-level operation function `@nexus.api-omit` suppresses. The
     /// operation stays registered, in the service, and bindable by resource methods. Empty
     /// keeps the function on every target.
@@ -747,7 +745,6 @@ impl<F: TypeFamily> OperationSpec<F> {
             serialization_context: map.map_text(self.serialization_context),
             storage_target: map.map_text(self.storage_target),
             context_propagation_header: map.map_text(self.context_propagation_header),
-            poll: self.poll.map(|poll| poll.map_names_with(map)),
             api_omitted: self.api_omitted,
             implementations: self
                 .implementations
@@ -1560,36 +1557,6 @@ impl<F: TypeFamily> OperationOutputTransformSpec<F> {
             type_name: map.map_text(self.type_name),
             type_import: map.map_text(self.type_import),
             transform: map.map_text(self.transform),
-        }
-    }
-}
-
-/// The poll of an operation. It changes no model or wire byte.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct OperationPollSpec<F: TypeFamily = AuthoredFamily> {
-    /// The support helper that turns a request and its response into the next request, or into
-    /// nothing to stop.
-    pub next: F::Text,
-    /// The targets whose API gets the poll. Never empty.
-    pub targets: Vec<GenerationTarget>,
-    /// The key of the response's list field whose items the item iterator yields. Without it,
-    /// there is only the page iterator.
-    pub items: Option<String>,
-    /// The support helper that turns a page's request and one of its items into the request that
-    /// resumes after that item.
-    pub resume: F::Text,
-}
-
-impl<F: TypeFamily> OperationPollSpec<F> {
-    fn map_names_with<G: TypeFamily, M: ApiSpecTransform<F, G>>(
-        self,
-        map: &mut M,
-    ) -> OperationPollSpec<G> {
-        OperationPollSpec {
-            next: map.map_text(self.next),
-            targets: self.targets,
-            items: self.items,
-            resume: map.map_text(self.resume),
         }
     }
 }

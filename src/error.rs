@@ -56,18 +56,6 @@ pub enum Error {
         conflicting_field: String,
     },
 
-    #[error(
-        "the {target} target can't make an iterator for `@nexus.poll` on operation `{operation}` \
-         in `{path}`, since the operation {reason}"
-    )]
-    UnsupportedPoll {
-        /// `Workflow` or `client`, as the docs write the target.
-        target: &'static str,
-        path: PathBuf,
-        operation: String,
-        reason: String,
-    },
-
     #[error("the client target {reason}")]
     UnsupportedClientTarget { reason: String },
 

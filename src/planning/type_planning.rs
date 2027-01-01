@@ -327,7 +327,7 @@ use super::resource_resolution::{ResolvedResourceMethodSpec, output_item_record}
 use super::*;
 use crate::spec::{
     FunctionTypeDescriptorSpec, OperationImplementationSpec, OperationOutputTransformSpec,
-    OperationPollSpec, ResourceResultSpec,
+    ResourceResultSpec,
 };
 
 pub(super) struct TypePlanningContext<'a> {
@@ -664,12 +664,6 @@ impl<'a> TypePlanningContext<'a> {
             serialization_context: operation.serialization_context.clone(),
             storage_target: operation.storage_target.clone(),
             context_propagation_header: operation.context_propagation_header.clone(),
-            poll: operation.poll.as_ref().map(|poll| OperationPollSpec {
-                next: poll.next.clone(),
-                targets: poll.targets.clone(),
-                items: poll.items.clone(),
-                resume: poll.resume.clone(),
-            }),
             api_omitted: operation.api_omitted.clone(),
             implementations: operation
                 .implementations
@@ -1984,7 +1978,6 @@ interface alerts {
                     serialization_context: LanguageStringSpec::default(),
                     storage_target: LanguageStringSpec::default(),
                     context_propagation_header: LanguageStringSpec::default(),
-                    poll: None,
                     api_omitted: BTreeSet::new(),
                     implementations: Vec::new(),
                     data: (),

@@ -311,16 +311,6 @@ const CATALOG: &[Annotation] = {
             conflicts: &[],
         },
         Annotation {
-            name: "poll",
-            sites: &[Function],
-            keys: &["value", "import", "targets", "items", "resume"],
-            language_keys: &["", "import", "resume"],
-            repeatable: false,
-            languages: Some(&[Language::Python]),
-            system_nexus: true,
-            conflicts: &[],
-        },
-        Annotation {
             name: "serialization-context",
             sites: &[Function],
             keys: &["value", "import"],
