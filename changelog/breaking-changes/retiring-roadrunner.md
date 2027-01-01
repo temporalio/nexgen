@@ -1,1 +1,1 @@
-`@nexus.poll` is removed, with its page and item iterators and `PollIterator`. In a System Nexus package, `python-returns-items` on `@nexus.impl` returns an iterator that the SDK writes.
+Remove `@nexus.poll`, its page and item iterators, and `PollIterator`. To return an iterator of records from a System Nexus resource method, write the iterator in the SDK and use `python-returns-items` on `@nexus.impl`.

@@ -942,7 +942,7 @@ async def publish(self, *records: BodyT) -> int: ...
 operation hook `start_<operation>` on the first interceptor of the outbound
 chain, not its operation. The generated hook at the end of the chain calls an
 SDK support function, which implements the operation, so no Nexus call happens.
-Only Python generates it.
+Only the Python generator supports `@nexus.impl`.
 
 - `targets` is `workflow` or `client`, one per directive, because only a client
   function takes the RPC options.
@@ -976,8 +976,8 @@ resource %stream {
 nexgen refuses it on a method that has a WIT result, binds no operation, or
 shares its operation, on a Workflow operation with no `@nexus.api-omit`, and
 with a `returns` that isn't the operation output. A function with it must return
-a resource or have `@nexus.output-transform`, and can't have an operation that a
-method binds.
+a resource or have `@nexus.output-transform`. Its operation can't also be bound
+to a resource method.
 
 nexgen refuses `python-returns-items` on a freestanding function, and with a
 field that isn't a list of records in the operation output. It also refuses a
