@@ -980,8 +980,8 @@ a resource or have `@nexus.output-transform`. Its operation can't also be bound
 to a resource method.
 
 nexgen refuses `python-returns-items` on a freestanding function, and with a
-field that isn't a list of records in the operation output. It also refuses a
-package with a model or resource called `ItemIterator`.
+field that isn't a list of records in the operation output. A package that uses
+it can't have a model or resource called `ItemIterator`.
 
 For each target, one class of the SDK extends the generated terminal classes. In
 its bases, they come before the SDK's public interceptor class, and it defines
