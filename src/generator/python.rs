@@ -1938,7 +1938,12 @@ impl<'a> ApiPlanner<'a> {
         } else {
             ".."
         };
-        if body.contains("-> ItemIterator[") {
+        if resource
+            .methods
+            .iter()
+            .filter_map(|method| method.implementations.get(&target))
+            .any(|implementation| implementation.returns_items.is_some())
+        {
             render_item_iterator_import(&mut output, shared);
         }
         render_resource_context_manager_import(
@@ -5479,7 +5484,7 @@ fn requires_support_import(body: &str, sourced_support_import: bool) -> bool {
     sourced_support_import || body.contains("_support.")
 }
 
-/// Imports the shared `ItemIterator`, from the package of the models at `package`.
+/// Imports `ItemIterator` from the package that contains the models.
 fn render_item_iterator_import(output: &mut String, package: &str) {
     output.push_str("from ");
     output.push_str(package);
@@ -6670,7 +6675,7 @@ struct ImplHook<'a> {
     returns_items: Option<&'a PlannedImplementationItem>,
 }
 
-/// The item model as an interceptor sees it, with `typing.Any` for each type argument.
+/// Returns the item annotation for a hook, with `typing.Any` for each type argument.
 fn system_nexus_item_type_expr(item: &PlannedImplementationItem) -> String {
     python_type_annotation_with_arguments(
         &format!("models.{}", item.model_name),
@@ -6717,8 +6722,9 @@ fn operation_implementation<'a>(
         })
 }
 
-/// An impl hook takes the request and returns what the impl returns, with no Nexus handle. For a
-/// generic output or a generic item, it also takes the runtime type, as the other hooks do.
+/// Renders the signature of an impl hook. The hook takes the request and returns what the support
+/// function returns, with no Nexus handle. For a generic output or a generic item, it also takes
+/// the runtime type, as the other hooks do.
 fn render_system_nexus_impl_hook_signature(
     output: &mut String,
     operation: &RenderedOperation<'_>,
@@ -6763,7 +6769,8 @@ fn render_system_nexus_impl_hook_signature(
     output.push_str(":\n");
 }
 
-/// The parameter that takes the runtime type, and the type that it is for.
+/// Returns the name of a hook's runtime type parameter and the type inside its `type[...]`
+/// annotation, or `None` if the hook needs no runtime type.
 fn impl_hook_runtime_type(
     operation: &RenderedOperation<'_>,
     hook: &ImplHook<'_>,
@@ -6842,7 +6849,7 @@ def _first_system_nexus_interceptor() -> _SystemNexusWorkflowOutboundInterceptor
     return _Runtime.current().workflow_outbound_interceptor()
 "#;
 
-/// Whether a method of `target`, and so its hook, returns an `ItemIterator`.
+/// Checks whether any resource method of `target`, and so its hook, returns an `ItemIterator`.
 fn returns_item_iterators(services: &[RenderedService<'_>], target: GenerationTarget) -> bool {
     services
         .iter()
@@ -7734,8 +7741,7 @@ fn validate_client_names(services: &[RenderedService<'_>]) -> Result<()> {
     Ok(())
 }
 
-/// The `_item_iterator.py` module next to the models, when a method of any target returns an
-/// `ItemIterator`.
+/// Renders `_item_iterator.py` if any target needs the shared `ItemIterator` protocol.
 fn render_item_iterator_module(
     services: &[RenderedService<'_>],
     targets: &[GenerationTarget],
@@ -7783,9 +7789,9 @@ fn render_item_iterator_module(
     Ok(Some(source))
 }
 
-/// The iterator that an SDK support function returns. `AsyncIterator` has no `aclose`. Python 3.11
-/// and early 3.12 releases refuse a protocol that inherits from `AsyncIterator`, so it declares the
-/// methods.
+/// The protocol of the iterator that an SDK support function returns, because `AsyncIterator` has
+/// no `aclose`. Python 3.11 and early 3.12 releases reject a protocol that inherits from
+/// `AsyncIterator`, so this one declares `__aiter__` and `__anext__` itself.
 const PYTHON_ITEM_ITERATOR: &str = r#"
 import collections.abc
 import typing
@@ -8847,7 +8853,7 @@ fn function_hook_call(
     })
 }
 
-/// The runtime type that a hook decodes a generic output or a generic item with.
+/// Returns the runtime type a hook uses to decode generic results or items.
 fn hook_output_type(
     operation: &RenderedOperation<'_>,
     implementation: &PlannedMethodImplementation,

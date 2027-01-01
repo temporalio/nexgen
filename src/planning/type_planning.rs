@@ -917,7 +917,7 @@ impl<'a> TypePlanningContext<'a> {
         })
     }
 
-    /// The items of the output field `field`, which resolution has checked.
+    /// Plans the item type of the output list field `field`, which resource resolution has checked.
     fn planned_item(
         &mut self,
         service: &ServiceSpec<OperationLoweredFamily>,
