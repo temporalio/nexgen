@@ -512,6 +512,7 @@ fn resolve_resource_method(
                 request_plan,
             },
             implementations: resolve_method_implementations(
+                spec,
                 service,
                 resource,
                 method,
@@ -578,7 +579,8 @@ fn resolve_resource_method(
         }
         ResolvedResourceMethodBinding::Stub => None,
     };
-    let implementations = resolve_method_implementations(service, resource, method, operation)?;
+    let implementations =
+        resolve_method_implementations(spec, service, resource, method, operation)?;
     let (params, sourced_params) = match &binding {
         ResolvedResourceMethodBinding::Operation { request_plan, .. } => (
             bytes_bound_params(spec, &method.params, request_plan),
@@ -601,6 +603,7 @@ fn resolve_resource_method(
 
 /// Returns the implementations that give a function in the selected language.
 fn resolve_method_implementations(
+    spec: &ApiSpec<SelectedFamily>,
     service: &ServiceSpec<SelectedFamily>,
     resource: &ResourceSpec<SelectedFamily>,
     method: &ResourceMethodSpec<SelectedFamily>,
@@ -669,6 +672,18 @@ fn resolve_method_implementations(
             )));
         }
     }
+    for implementation in &implementations {
+        let Some(field) = implementation.returns_items.value() else {
+            continue;
+        };
+        if output_item_record(spec, operation, field).is_none() {
+            return Err(refuse(format!(
+                "has `@nexus.impl` with `python-returns-items=\"{field}\"`, which must be a field \
+                 of the output of its operation `{}` that is a list of records",
+                operation.name
+            )));
+        }
+    }
     let workflow = implementations
         .iter()
         .any(|implementation| implementation.targets.contains(&GenerationTarget::Workflow));
@@ -680,6 +695,33 @@ fn resolve_method_implementations(
         )));
     }
     Ok(implementations)
+}
+
+/// Returns the record in a list field of the operation output, or `None` if the output has no such
+/// list or omits the field.
+pub(super) fn output_item_record<'a, F>(
+    spec: &'a ApiSpec<F>,
+    operation: &OperationSpec<F>,
+    field_name: &str,
+) -> Option<&'a RecordSpec<F>>
+where
+    F: TypeFamily<Origin = Option<FieldPolicy>, Record = Symbol, Proto = Symbol>,
+{
+    // Before planning, a proto-backed record appears as its proto type.
+    let record = |type_spec: &TypeSpec<F>| match type_spec {
+        TypeSpec::Record(name) => spec.record(name.as_ref()),
+        TypeSpec::External(ExternalTypeSpec::Proto(name)) => spec.record_for_proto(name.as_ref()),
+        _ => None,
+    };
+    let field = record(operation.output_type()?)?
+        .fields
+        .values()
+        .find(|field| field.name == field_name)
+        .filter(|field| !field.origin.as_ref().is_some_and(FieldPolicy::is_omitted))?;
+    match field.field_type.without_option() {
+        TypeSpec::List(item) => record(item),
+        _ => None,
+    }
 }
 
 /// Returns the parameters that fill a top-level request field with a `@nexus.source`, for each
