@@ -180,8 +180,8 @@ def _timestamp(time: datetime) -> "Timestamp":
 
 
 # The Stream support functions implement the Stream calls at the end of the outbound
-# chain. The generated terminal class passes itself, so that they reach the client or the
-# Workflow run of the call.
+# chain. The generated hooks pass their terminal interceptor, so that a function can
+# reach the client or the Workflow instance of the call.
 
 
 def _client_impl(terminal: "_ClientTerminal") -> "_ClientImpl":
@@ -227,11 +227,11 @@ async def workflow_flush_stream(
 
 
 def workflow_read_records(
-    _terminal: "_WorkflowTerminal",
-    _request: "ReadRecordsRequest[typing.Any]",
-    _item_type: "type[StreamRecord[typing.Any]] | None",
+    terminal: "_WorkflowTerminal",
+    request: "ReadRecordsRequest[typing.Any]",
+    item_type: "type[StreamRecord[typing.Any]] | None",
 ) -> "ItemIterator[StreamRecord[typing.Any]]":
-    raise NotImplementedError("Workflow code can't read a Stream yet")
+    return _workflow_streams(terminal).read(request, item_type)
 
 
 async def workflow_describe_stream(
@@ -273,15 +273,20 @@ async def client_flush_stream(
 
 
 def client_read_records(
-    _terminal: "_ClientTerminal",
-    _request: "ReadRecordsRequest[typing.Any]",
-    _item_type: "type[StreamRecord[typing.Any]] | None",
+    terminal: "_ClientTerminal",
+    request: "ReadRecordsRequest[typing.Any]",
+    item_type: "type[StreamRecord[typing.Any]] | None",
     *,
     rpc_metadata: collections.abc.Mapping[str, str | bytes] | None,
     rpc_timeout: timedelta | None,
 ) -> "ItemIterator[StreamRecord[typing.Any]]":
-    del rpc_metadata, rpc_timeout
-    raise NotImplementedError("A client can't read a Stream yet")
+    from temporalio.client._stream_store import _ClientStreamRead
+    from temporalio.nexus.system.stream_service import models
+
+    client = _client_impl(terminal)._client
+    return _ClientStreamRead(
+        client, request, item_type or models.StreamRecord, rpc_metadata, rpc_timeout
+    )
 
 
 async def client_describe_stream(

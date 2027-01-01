@@ -1040,8 +1040,9 @@ temporalio.converter.transfer_type_convertible(
 
 @dataclasses.dataclass(slots=True)
 class FlushStreamRequest(typing.Generic[BodyT]):
-    """A flush waits for every earlier append to the Stream from this client or Workflow
-    run.
+    """In Workflow code, a flush waits for every append that the run has made to the
+    Stream. In client or Activity code, it waits for the appends that the same client
+    has made to the Stream with the same Producer and attempt.
     """
 
     stream_ref: StreamRef[BodyT]
